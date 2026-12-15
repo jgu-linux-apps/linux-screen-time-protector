@@ -10,6 +10,7 @@ gi.require_version("Gtk", "4.0")
 gi.require_version("Adw", "1")
 
 from gi.repository import Gtk, Adw, Gio, GLib
+from pin_manager import PinManager
 
 
 APP_ID = "pl.jgu.LinuxScreenTimeProtector"
@@ -25,6 +26,11 @@ class ScreenTimeProtector(Adw.Application):
     def __init__(self):
         super().__init__(application_id=APP_ID)
 
+        self.pin_manager = PinManager()
+        self.pin_dialog = None
+        self.pin_status_label = None
+        self.pin_button = None
+
         self.timer_id = None
         self.deadline = None
         self.total_seconds = 0
@@ -34,6 +40,12 @@ class ScreenTimeProtector(Adw.Application):
         self.window_refresh_id = None
         self.session_bus = None
         self.lock_token = None
+        self.window_lock_timer_id = None
+
+        self.connect(
+            "shutdown",
+            self.on_application_shutdown,
+        )
 
     def do_activate(self):
         if hasattr(self, "window"):
@@ -42,6 +54,7 @@ class ScreenTimeProtector(Adw.Application):
 
         self.build_ui()
         self.window.present()
+        GLib.idle_add(self.ensure_pin_configured)
 
         self.refresh_windows()
         self.window_refresh_id = GLib.timeout_add_seconds(
@@ -372,7 +385,246 @@ class ScreenTimeProtector(Adw.Application):
         lock_card.append(lock_content)
         root.append(lock_card)
 
+        self.build_pin_card(root)
         self.load_css()
+
+
+    # ---------------------------------------------------------
+    # PIN rodzica
+    # ---------------------------------------------------------
+
+    def build_pin_card(self, root):
+        card = Gtk.Box(
+            orientation=Gtk.Orientation.VERTICAL,
+            spacing=8
+        )
+        card.add_css_class("card")
+        card.set_margin_start(18)
+        card.set_margin_end(18)
+        card.set_margin_top(8)
+        card.set_margin_bottom(18)
+        card.set_hexpand(True)
+
+        title = Gtk.Label(label="PIN rodzica")
+        title.set_xalign(0)
+        title.add_css_class("heading")
+        card.append(title)
+
+        self.pin_status_label = Gtk.Label()
+        self.pin_status_label.set_xalign(0)
+        self.pin_status_label.set_wrap(True)
+        card.append(self.pin_status_label)
+
+        self.pin_button = Gtk.Button()
+        self.pin_button.set_halign(Gtk.Align.START)
+        self.pin_button.connect("clicked", self.on_pin_button_clicked)
+        card.append(self.pin_button)
+
+        root.append(card)
+        self.update_pin_card()
+
+    def update_pin_card(self):
+        if self.pin_status_label is None or self.pin_button is None:
+            return
+
+        try:
+            configured = self.pin_manager.is_configured()
+        except Exception as error:
+            self.pin_status_label.set_text(
+                f"Błąd konfiguracji PIN-u: {error}"
+            )
+            self.pin_button.set_label("Konfiguracja niedostępna")
+            self.pin_button.set_sensitive(False)
+            return
+
+        if configured:
+            self.pin_status_label.set_text(
+                "PIN rodzica jest skonfigurowany."
+            )
+            self.pin_button.set_label("Zmień PIN")
+        else:
+            self.pin_status_label.set_text(
+                "Ustaw PIN, aby zabezpieczyć panel rodzica."
+            )
+            self.pin_button.set_label("Ustaw PIN rodzica")
+
+    def ensure_pin_configured(self):
+        try:
+            configured = self.pin_manager.is_configured()
+        except Exception as error:
+            self.show_pin_configuration_error(str(error))
+            return GLib.SOURCE_REMOVE
+
+        if not configured:
+            self.show_pin_dialog(first_setup=True)
+
+        return GLib.SOURCE_REMOVE
+
+    def on_pin_button_clicked(self, button):
+        try:
+            configured = self.pin_manager.is_configured()
+        except Exception as error:
+            self.show_pin_configuration_error(str(error))
+            return
+
+        self.show_pin_dialog(first_setup=not configured)
+
+    def show_pin_configuration_error(self, message):
+        dialog = Gtk.Window(
+            title="Błąd konfiguracji PIN-u",
+            transient_for=self.window,
+            modal=True,
+            default_width=420,
+            resizable=False
+        )
+
+        content = Gtk.Box(
+            orientation=Gtk.Orientation.VERTICAL,
+            spacing=12
+        )
+        content.set_margin_top(20)
+        content.set_margin_bottom(20)
+        content.set_margin_start(20)
+        content.set_margin_end(20)
+
+        label = Gtk.Label(
+            label=(
+                "Nie można bezpiecznie odczytać konfiguracji PIN-u.\n\n"
+                f"{message}\n\n"
+                "Aplikacja zostanie zamknięta."
+            )
+        )
+        label.set_wrap(True)
+        content.append(label)
+
+        button = Gtk.Button(label="Zamknij aplikację")
+        button.connect("clicked", lambda *_: self.quit())
+        content.append(button)
+
+        dialog.set_child(content)
+        dialog.present()
+
+    def show_pin_dialog(self, first_setup=False):
+        if self.pin_dialog is not None:
+            self.pin_dialog.present()
+            return
+
+        dialog = Gtk.Window(
+            title="Ustaw PIN rodzica" if first_setup else "Zmień PIN rodzica",
+            transient_for=self.window,
+            modal=True,
+            default_width=390,
+            resizable=False
+        )
+
+        content = Gtk.Box(
+            orientation=Gtk.Orientation.VERTICAL,
+            spacing=12
+        )
+        content.set_margin_top(20)
+        content.set_margin_bottom(20)
+        content.set_margin_start(20)
+        content.set_margin_end(20)
+
+        heading = Gtk.Label(
+            label=(
+                "Ustaw sześciocyfrowy PIN rodzica."
+                if first_setup
+                else "Podaj aktualny PIN i ustaw nowy."
+            )
+        )
+        heading.set_xalign(0)
+        heading.set_wrap(True)
+        content.append(heading)
+
+        entries = {}
+
+        def add_password_entry(key, placeholder):
+            entry = Gtk.Entry()
+            entry.set_visibility(False)
+            entry.set_input_purpose(Gtk.InputPurpose.DIGITS)
+            entry.set_placeholder_text(placeholder)
+            entry.set_hexpand(True)
+            content.append(entry)
+            entries[key] = entry
+            return entry
+
+        if not first_setup:
+            add_password_entry("current", "Aktualny PIN")
+
+        new_entry = add_password_entry("new", "Nowy PIN — 6 cyfr")
+        add_password_entry("confirmation", "Powtórz nowy PIN")
+
+        status = Gtk.Label(label="")
+        status.set_xalign(0)
+        status.set_wrap(True)
+        status.add_css_class("error")
+        content.append(status)
+
+        buttons = Gtk.Box(
+            orientation=Gtk.Orientation.HORIZONTAL,
+            spacing=8
+        )
+        buttons.set_halign(Gtk.Align.END)
+
+        cancel = Gtk.Button(label="Anuluj")
+        save = Gtk.Button(label="Zapisz PIN")
+        save.add_css_class("suggested-action")
+
+        buttons.append(cancel)
+        buttons.append(save)
+        content.append(buttons)
+
+        self.pin_dialog = dialog
+
+        def close_dialog(*_):
+            if self.pin_dialog is dialog:
+                self.pin_dialog = None
+            dialog.close()
+
+        def on_close_request(*_):
+            if self.pin_dialog is dialog:
+                self.pin_dialog = None
+
+            if first_setup:
+                try:
+                    if not self.pin_manager.is_configured():
+                        self.quit()
+                except Exception:
+                    self.quit()
+
+            return False
+
+        def save_pin(*_):
+            new_pin = new_entry.get_text()
+            confirmation = entries["confirmation"].get_text()
+
+            try:
+                if first_setup:
+                    self.pin_manager.set_pin(new_pin, confirmation)
+                else:
+                    current_pin = entries["current"].get_text()
+                    self.pin_manager.change_pin(
+                        current_pin,
+                        new_pin,
+                        confirmation
+                    )
+
+            except Exception as error:
+                status.set_text(str(error))
+                return
+
+            self.update_pin_card()
+            close_dialog()
+
+        cancel.connect("clicked", close_dialog)
+        save.connect("clicked", save_pin)
+        dialog.connect("close-request", on_close_request)
+
+        dialog.set_child(content)
+        dialog.set_default_widget(save)
+        dialog.present()
+        new_entry.grab_focus()
 
     def load_css(self):
         css = """
@@ -676,6 +928,12 @@ class ScreenTimeProtector(Adw.Application):
             self.window_status.set_text("Najpierw wybierz okno.")
             return
 
+        if self.lock_token is not None:
+            self.window_status.set_text(
+                "Blokada okna jest już aktywna."
+            )
+            return
+
         try:
             if self.session_bus is None:
                 self.session_bus = Gio.bus_get_sync(
@@ -683,7 +941,7 @@ class ScreenTimeProtector(Adw.Application):
                     None,
                 )
 
-            self.lock_token = secrets.token_urlsafe(32)
+            token = secrets.token_urlsafe(32)
 
             self.session_bus.call_sync(
                 SHELL_BUS,
@@ -692,7 +950,7 @@ class ScreenTimeProtector(Adw.Application):
                 "LockWindow",
                 GLib.Variant(
                     "(su)",
-                    (self.lock_token, int(record["id"])),
+                    (token, int(record["id"])),
                 ),
                 GLib.VariantType.new("()"),
                 Gio.DBusCallFlags.NONE,
@@ -700,8 +958,15 @@ class ScreenTimeProtector(Adw.Application):
                 None,
             )
 
+            self.lock_token = token
+
+            self.window_lock_timer_id = GLib.timeout_add_seconds(
+                15,
+                self.on_window_lock_timeout,
+            )
+
             self.window_status.set_text(
-                "Blokada testowa aktywna. Automatyczne odblokowanie za 15 sekund."
+                "Blokada aktywna. Odblokowanie za 15 sekund."
             )
 
         except Exception as error:
@@ -709,6 +974,80 @@ class ScreenTimeProtector(Adw.Application):
             self.window_status.set_text(
                 f"Nie udało się uruchomić blokady: {error}"
             )
+
+    def on_window_lock_timeout(self):
+        self.window_lock_timer_id = None
+        token = self.lock_token
+
+        if token is None:
+            return GLib.SOURCE_REMOVE
+
+        try:
+            state = json.loads(
+                self.call_shell_extension("GetLockState")
+            )
+
+            if state.get("locked"):
+                self.session_bus.call_sync(
+                    SHELL_BUS,
+                    SHELL_PATH,
+                    SHELL_INTERFACE,
+                    "UnlockWindow",
+                    GLib.Variant("(s)", (token,)),
+                    GLib.VariantType.new("()"),
+                    Gio.DBusCallFlags.NONE,
+                    3000,
+                    None,
+                )
+
+            self.window_status.set_text(
+                "Blokada okna zakończona po 15 sekundach."
+            )
+
+        except Exception as error:
+            self.window_status.set_text(
+                f"Zakończenie blokady: {error}"
+            )
+
+        finally:
+            self.lock_token = None
+
+        return GLib.SOURCE_REMOVE
+
+    def release_window_lock(self):
+        if self.window_lock_timer_id is not None:
+            GLib.source_remove(self.window_lock_timer_id)
+            self.window_lock_timer_id = None
+
+        token = self.lock_token
+        self.lock_token = None
+
+        if token is None:
+            return
+
+        try:
+            state = json.loads(
+                self.call_shell_extension("GetLockState")
+            )
+
+            if state.get("locked"):
+                self.session_bus.call_sync(
+                    SHELL_BUS,
+                    SHELL_PATH,
+                    SHELL_INTERFACE,
+                    "UnlockWindow",
+                    GLib.Variant("(s)", (token,)),
+                    GLib.VariantType.new("()"),
+                    Gio.DBusCallFlags.NONE,
+                    3000,
+                    None,
+                )
+
+        except Exception as error:
+            print(f"[Screen Time Protector] Unlock on shutdown: {error}")
+
+    def on_application_shutdown(self, application):
+        self.release_window_lock()
 
 
 def main():

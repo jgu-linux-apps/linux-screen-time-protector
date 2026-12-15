@@ -122,20 +122,298 @@ export default class LinuxScreenTimeProtectorExtension
         });
 
         const description = new St.Label({
-            text: 'Panel awaryjnego dostępu do blokady aplikacji. Weryfikacja PIN-u zostanie podłączona w następnym etapie.',
+            text: 'Wprowadź sześciocyfrowy PIN rodzica.',
+            style_class: 'screen-time-protector-description'
+        });
+
+        const pinEntry = new St.PasswordEntry({
+            hint_text: '6-cyfrowy PIN',
+            can_focus: true,
+            show_peek_icon: false
+        });
+
+        const status = new St.Label({
+            text: '',
             style_class: 'screen-time-protector-description'
         });
 
         dialog.contentLayout.add_child(title);
         dialog.contentLayout.add_child(description);
+        dialog.contentLayout.add_child(pinEntry);
+        dialog.contentLayout.add_child(status);
 
         dialog.addButton({
-            label: 'Zamknij',
+            label: 'Zatwierdź PIN',
             isDefault: true,
+            action: () => this._verifyParentPin(
+                pinEntry,
+                status,
+                dialog
+            )
+        });
+
+        dialog.addButton({
+            label: 'Anuluj',
             action: () => dialog.close()
         });
 
         this._parentDialog = dialog;
+
+        dialog.connect('closed', () => {
+            if (this._parentDialog === dialog)
+                this._parentDialog = null;
+        });
+
+        dialog.open(global.get_current_time());
+    }
+
+    _verifyParentPin(pinEntry, status, dialog) {
+        const pin = pinEntry.get_text();
+
+        if (!/^[0-9]{6}$/.test(pin)) {
+            status.set_text('Wprowadź dokładnie 6 cyfr.');
+            return;
+        }
+
+        if (this._pinVerificationRunning)
+            return;
+
+        this._pinVerificationRunning = true;
+        status.set_text('Weryfikacja PIN-u...');
+
+        const helper = GLib.build_filenamev([
+            this.path,
+            'pin-bridge',
+            'verify_pin.py'
+        ]);
+
+        try {
+            const process = Gio.Subprocess.new(
+                [
+                    GLib.find_program_in_path('python3') ?? 'python3',
+                    helper
+                ],
+                Gio.SubprocessFlags.STDIN_PIPE |
+                Gio.SubprocessFlags.STDOUT_PIPE |
+                Gio.SubprocessFlags.STDERR_PIPE
+            );
+
+            process.communicate_utf8_async(
+                JSON.stringify({pin: pin}),
+                null,
+                (proc, result) => {
+                    this._pinVerificationRunning = false;
+
+                    try {
+                        const [, stdout] =
+                            proc.communicate_utf8_finish(result);
+
+                        const response = JSON.parse(stdout || '{}');
+
+                        if (!response.configured) {
+                            status.set_text(
+                                'PIN nie jest skonfigurowany. Ustaw go w aplikacji.'
+                            );
+                            return;
+                        }
+
+                        if (!response.verified) {
+                            status.set_text(
+                                response.error || 'Nieprawidłowy PIN.'
+                            );
+                            pinEntry.set_text('');
+                            return;
+                        }
+
+                        console.log(
+                            '[Linux Screen Time Protector] Parent PIN accepted'
+                        );
+
+                        dialog.close();
+
+                        // Poczekaj na zamknięcie dialogu PIN-u.
+                        // Następnie otwórz właściwy panel rodzica.
+                        GLib.idle_add(GLib.PRIORITY_DEFAULT, () => {
+                            this._showAuthenticatedParentPanel();
+                            return GLib.SOURCE_REMOVE;
+                        });
+
+                    } catch (error) {
+                        status.set_text(
+                            `Błąd weryfikacji: ${error.message}`
+                        );
+                    }
+                }
+            );
+
+        } catch (error) {
+            this._pinVerificationRunning = false;
+            status.set_text(
+                `Nie można uruchomić weryfikacji: ${error.message}`
+            );
+        }
+    }
+
+    _showAuthenticatedParentPanel() {
+        const dialog = new ModalDialog.ModalDialog({
+            styleClass: 'screen-time-protector-parent-dialog',
+            destroyOnClose: true
+        });
+
+        const title = new St.Label({
+            text: 'Panel rodzica',
+            style_class: 'title-2'
+        });
+
+        const description = new St.Label({
+            text: 'Zarządzaj blokadami aplikacji i ekranu.',
+            style_class: 'screen-time-protector-description'
+        });
+
+        const lockStatus = new St.Label({
+            text: '',
+            style_class: 'screen-time-protector-description'
+        });
+
+        const selectionStatus = new St.Label({
+            text: 'Wybierz okno z listy:',
+            style_class: 'screen-time-protector-description'
+        });
+
+        const windowRows = [];
+
+        const windows = global.display.list_all_windows()
+            .filter(window =>
+                !window.is_override_redirect() &&
+                window.get_window_type() === Meta.WindowType.NORMAL
+            );
+
+        const focusedWindow = global.display.focus_window;
+        this._parentSelectedWindowId = windows.some(
+            window => window === focusedWindow
+        ) ? focusedWindow.get_id() : null;
+
+        if (windows.length === 0) {
+            windowRows.push(new St.Label({
+                text: 'Nie znaleziono otwartych okien.',
+                style_class: 'screen-time-protector-description'
+            }));
+        }
+
+        for (const window of windows) {
+            const windowId = window.get_id();
+            const windowTitle = window.get_title() || 'Okno bez tytułu';
+            const wmClass = window.get_wm_class() || '';
+
+            const row = new St.Button({
+                style_class: 'screen-time-protector-window-row',
+                can_focus: true,
+                x_expand: true
+            });
+
+            row.set_child(new St.Label({
+                text: wmClass
+                    ? `${windowTitle} (${wmClass})`
+                    : windowTitle,
+                x_expand: true,
+                style_class: 'screen-time-protector-description'
+            }));
+
+            row.connect('clicked', () => {
+                this._parentSelectedWindowId = windowId;
+                selectionStatus.set_text(
+                    `Wybrane okno: ${windowTitle}`
+                );
+            });
+
+            windowRows.push(row);
+        }
+
+        dialog.contentLayout.add_child(title);
+        dialog.contentLayout.add_child(description);
+        dialog.contentLayout.add_child(lockStatus);
+        dialog.contentLayout.add_child(selectionStatus);
+
+        for (const row of windowRows)
+            dialog.contentLayout.add_child(row);
+
+        const refreshStatus = () => {
+            if (this._lockedWindow) {
+                lockStatus.set_text(
+                    `Aktywna blokada: ${this._lockedWindow.get_title() || 'wybrane okno'}`
+                );
+            } else {
+                lockStatus.set_text('Brak aktywnej blokady okna.');
+            }
+        };
+
+        refreshStatus();
+
+        dialog.addButton({
+            label: 'Zablokuj wybrane okno',
+            action: () => {
+                if (this._parentSelectedWindowId === null) {
+                    selectionStatus.set_text(
+                        'Najpierw wybierz okno z listy.'
+                    );
+                    return;
+                }
+
+                try {
+                    const token = GLib.uuid_string_random();
+                    this.LockWindow(
+                        token,
+                        this._parentSelectedWindowId
+                    );
+
+                    refreshStatus();
+                    selectionStatus.set_text(
+                        'Wybrane okno zostało zablokowane.'
+                    );
+                } catch (error) {
+                    selectionStatus.set_text(
+                        `Nie można zablokować okna: ${error.message}`
+                    );
+                }
+            }
+        });
+
+        dialog.addButton({
+            label: 'Odblokuj okno',
+            action: () => {
+                if (!this._lockedWindow) {
+                    lockStatus.set_text('Nie ma aktywnej blokady.');
+                    return;
+                }
+
+                this._clearLock();
+                refreshStatus();
+                selectionStatus.set_text('Blokada okna została zdjęta.');
+            }
+        });
+
+        dialog.addButton({
+            label: 'Zablokuj cały ekran',
+            action: () => {
+                dialog.close();
+
+                try {
+                    Main.screenShield.lock(true);
+                } catch (error) {
+                    console.error(
+                        `[Linux Screen Time Protector] Screen lock failed: ${error.message}`
+                    );
+                }
+            }
+        });
+
+        dialog.addButton({
+            label: 'Zamknij',
+            action: () => dialog.close()
+        });
+
+        this._parentDialog = dialog;
+
         dialog.connect('closed', () => {
             if (this._parentDialog === dialog)
                 this._parentDialog = null;
@@ -271,7 +549,7 @@ export default class LinuxScreenTimeProtectorExtension
             return;
 
         this._restoreSource = GLib.idle_add(
-            GLib.PRIORITY_DEFAULT,
+            GLib.PRIORITY_DEFAULT_IDLE,
             () => {
                 this._restoreSource = 0;
 
