@@ -1,7 +1,10 @@
+
 #!/usr/bin/env python3
 
 import gi
 import time
+import secrets
+import json
 
 gi.require_version("Gtk", "4.0")
 gi.require_version("Adw", "1")
@@ -11,14 +14,26 @@ from gi.repository import Gtk, Adw, Gio, GLib
 
 APP_ID = "pl.jgu.LinuxScreenTimeProtector"
 
+SHELL_BUS = "org.gnome.Shell"
+SHELL_PATH = "/org/gnome/Shell/Extensions/LinuxScreenTimeProtector"
+SHELL_INTERFACE = (
+    "org.gnome.Shell.Extensions.LinuxScreenTimeProtector"
+)
+
 
 class ScreenTimeProtector(Adw.Application):
     def __init__(self):
         super().__init__(application_id=APP_ID)
+
         self.timer_id = None
         self.deadline = None
         self.total_seconds = 0
         self.remaining_seconds = 0
+
+        self.window_records = []
+        self.window_refresh_id = None
+        self.session_bus = None
+        self.lock_token = None
 
     def do_activate(self):
         if hasattr(self, "window"):
@@ -28,12 +43,18 @@ class ScreenTimeProtector(Adw.Application):
         self.build_ui()
         self.window.present()
 
+        self.refresh_windows()
+        self.window_refresh_id = GLib.timeout_add_seconds(
+            5,
+            self.refresh_windows
+        )
+
     def build_ui(self):
         self.window = Adw.ApplicationWindow(
             application=self,
             title="Linux Screen Time Protector",
             default_width=560,
-            default_height=650,
+            default_height=820,
         )
 
         toolbar = Adw.ToolbarView()
@@ -51,7 +72,15 @@ class ScreenTimeProtector(Adw.Application):
 
         clamp = Adw.Clamp(maximum_size=520)
         clamp.set_child(root)
-        toolbar.set_content(clamp)
+
+        scrolled = Gtk.ScrolledWindow()
+        scrolled.set_policy(
+            Gtk.PolicyType.NEVER,
+            Gtk.PolicyType.AUTOMATIC,
+        )
+        scrolled.set_child(clamp)
+
+        toolbar.set_content(scrolled)
         self.window.set_content(toolbar)
 
         # Nagłówek
@@ -82,9 +111,6 @@ class ScreenTimeProtector(Adw.Application):
             spacing=16,
         )
         timer_card.add_css_class("card")
-        timer_card.set_margin_top(4)
-        timer_card.set_margin_bottom(4)
-        timer_card.set_halign(Gtk.Align.FILL)
 
         timer_content = Gtk.Box(
             orientation=Gtk.Orientation.VERTICAL,
@@ -137,7 +163,11 @@ class ScreenTimeProtector(Adw.Application):
         for minutes in (10, 15, 30, 45, 60):
             button = Gtk.Button(label=f"{minutes} min")
             button.add_css_class("pill")
-            button.connect("clicked", self.on_preset_clicked, minutes)
+            button.connect(
+                "clicked",
+                self.on_preset_clicked,
+                minutes,
+            )
             presets.append(button)
 
         root.append(presets)
@@ -146,11 +176,14 @@ class ScreenTimeProtector(Adw.Application):
             orientation=Gtk.Orientation.HORIZONTAL,
             spacing=12,
         )
+
         custom_label = Gtk.Label(label="Własny czas (minuty)")
         custom_label.set_halign(Gtk.Align.START)
         custom_label.set_hexpand(True)
 
-        self.custom_time = Gtk.SpinButton.new_with_range(1, 240, 1)
+        self.custom_time = Gtk.SpinButton.new_with_range(
+            1, 240, 1
+        )
         self.custom_time.set_value(30)
         self.custom_time.set_numeric(True)
         self.custom_time.set_width_chars(5)
@@ -159,7 +192,7 @@ class ScreenTimeProtector(Adw.Application):
         custom_row.append(self.custom_time)
         root.append(custom_row)
 
-        # Sterowanie
+        # Sterowanie timerem
         controls = Gtk.Box(
             orientation=Gtk.Orientation.HORIZONTAL,
             spacing=10,
@@ -169,18 +202,131 @@ class ScreenTimeProtector(Adw.Application):
         self.start_button = Gtk.Button(label="Rozpocznij")
         self.start_button.add_css_class("suggested-action")
         self.start_button.add_css_class("pill")
-        self.start_button.connect("clicked", self.on_start_clicked)
+        self.start_button.connect(
+            "clicked",
+            self.on_start_clicked,
+        )
 
         self.stop_button = Gtk.Button(label="Zatrzymaj")
         self.stop_button.add_css_class("pill")
         self.stop_button.set_sensitive(False)
-        self.stop_button.connect("clicked", self.on_stop_clicked)
+        self.stop_button.connect(
+            "clicked",
+            self.on_stop_clicked,
+        )
 
         controls.append(self.start_button)
         controls.append(self.stop_button)
         root.append(controls)
 
-        # Blokada ręczna
+        # Blokada wybranego okna
+        window_card = Gtk.Box(
+            orientation=Gtk.Orientation.VERTICAL,
+            spacing=12,
+        )
+        window_card.add_css_class("card")
+
+        window_content = Gtk.Box(
+            orientation=Gtk.Orientation.VERTICAL,
+            spacing=12,
+        )
+        window_content.set_margin_top(18)
+        window_content.set_margin_bottom(18)
+        window_content.set_margin_start(18)
+        window_content.set_margin_end(18)
+
+        window_title = Gtk.Label(label="Blokada aplikacji")
+        window_title.add_css_class("title-3")
+        window_title.set_halign(Gtk.Align.START)
+
+        window_description = Gtk.Label(
+            label=(
+                "Wybierz otwarte okno aplikacji, "
+                "które chcesz objąć blokadą."
+            )
+        )
+        window_description.add_css_class("dim-label")
+        window_description.set_wrap(True)
+        window_description.set_halign(Gtk.Align.START)
+        window_description.set_xalign(0)
+
+        select_label = Gtk.Label(label="Dostępne okna")
+        select_label.set_halign(Gtk.Align.START)
+
+        self.window_model = Gtk.StringList.new(
+            ["Ładowanie listy okien..."]
+        )
+
+        self.window_dropdown = Gtk.DropDown.new(
+            self.window_model,
+            None,
+        )
+        self.window_dropdown.set_hexpand(True)
+        self.window_dropdown.set_sensitive(False)
+        self.window_dropdown.connect(
+            "notify::selected",
+            self.on_window_selection_changed,
+        )
+
+        selection_row = Gtk.Box(
+            orientation=Gtk.Orientation.HORIZONTAL,
+            spacing=8,
+        )
+
+        selection_row.append(self.window_dropdown)
+
+        self.refresh_button = Gtk.Button(
+            icon_name="view-refresh-symbolic"
+        )
+        self.refresh_button.set_tooltip_text(
+            "Odśwież listę okien"
+        )
+        self.refresh_button.connect(
+            "clicked",
+            self.on_refresh_clicked,
+        )
+
+        selection_row.append(self.refresh_button)
+
+        self.window_details = Gtk.Label(
+            label="Nie wybrano okna"
+        )
+        self.window_details.add_css_class("dim-label")
+        self.window_details.set_wrap(True)
+        self.window_details.set_halign(Gtk.Align.START)
+        self.window_details.set_xalign(0)
+
+        self.window_status = Gtk.Label(
+            label="Oczekiwanie na połączenie z GNOME"
+        )
+        self.window_status.add_css_class("caption")
+        self.window_status.add_css_class("dim-label")
+        self.window_status.set_wrap(True)
+        self.window_status.set_halign(Gtk.Align.START)
+        self.window_status.set_xalign(0)
+
+        window_content.append(window_title)
+        window_content.append(window_description)
+        window_content.append(select_label)
+        window_content.append(selection_row)
+        window_content.append(self.window_details)
+        window_content.append(self.window_status)
+
+        self.test_lock_button = Gtk.Button(
+            label="Zablokuj wybrane okno (test 15 s)"
+        )
+        self.test_lock_button.add_css_class("suggested-action")
+        self.test_lock_button.add_css_class("pill")
+        self.test_lock_button.connect(
+            "clicked",
+            self.on_test_window_lock_clicked,
+        )
+        window_content.append(self.test_lock_button)
+
+        window_card.append(window_content)
+        root.append(window_card)
+
+        # Blokada ekranu
         lock_card = Gtk.Box(
             orientation=Gtk.Orientation.VERTICAL,
             spacing=10,
@@ -201,33 +347,30 @@ class ScreenTimeProtector(Adw.Application):
         lock_title.set_halign(Gtk.Align.START)
 
         lock_description = Gtk.Label(
-            label="Możesz w dowolnym momencie zablokować ekran "
-                  "za pomocą systemowego mechanizmu GNOME."
+            label=(
+                "Możesz w dowolnym momencie zablokować ekran "
+                "za pomocą systemowego mechanizmu GNOME."
+            )
         )
         lock_description.add_css_class("dim-label")
         lock_description.set_wrap(True)
         lock_description.set_halign(Gtk.Align.START)
         lock_description.set_xalign(0)
 
-        self.lock_button = Gtk.Button(label="Zablokuj ekran teraz")
+        self.lock_button = Gtk.Button(
+            label="Zablokuj ekran teraz"
+        )
         self.lock_button.add_css_class("pill")
-        self.lock_button.connect("clicked", self.on_lock_clicked)
+        self.lock_button.connect(
+            "clicked",
+            self.on_lock_clicked,
+        )
 
         lock_content.append(lock_title)
         lock_content.append(lock_description)
         lock_content.append(self.lock_button)
         lock_card.append(lock_content)
         root.append(lock_card)
-
-        # Informacja o kolejnej funkcji
-        future = Gtk.Label(
-            label="Blokowanie wybranego okna aplikacji — kolejny etap rozwoju"
-        )
-        future.add_css_class("dim-label")
-        future.add_css_class("caption")
-        future.set_wrap(True)
-        future.set_justify(Gtk.Justification.CENTER)
-        root.append(future)
 
         self.load_css()
 
@@ -265,6 +408,137 @@ class ScreenTimeProtector(Adw.Application):
             Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION,
         )
 
+    # ---------------------------------------------------------
+    # GNOME Shell / D-Bus
+    # ---------------------------------------------------------
+
+    def call_shell_extension(self, method):
+        if self.session_bus is None:
+            self.session_bus = Gio.bus_get_sync(
+                Gio.BusType.SESSION,
+                None,
+            )
+
+        reply = self.session_bus.call_sync(
+            SHELL_BUS,
+            SHELL_PATH,
+            SHELL_INTERFACE,
+            method,
+            None,
+            GLib.VariantType.new("(s)"),
+            Gio.DBusCallFlags.NONE,
+            3000,
+            None,
+        )
+
+        return reply.unpack()[0]
+
+    def refresh_windows(self, *args):
+        try:
+            raw_data = self.call_shell_extension("ListWindows")
+            records = json.loads(raw_data)
+
+            if not isinstance(records, list):
+                raise ValueError(
+                    "Nieprawidłowy format listy okien"
+                )
+
+            self.update_window_list(records)
+
+            count = len(records)
+            self.window_status.set_text(
+                f"Połączono z GNOME • Dostępne okna: {count}"
+            )
+
+        except Exception as error:
+            self.window_records = []
+            self.window_model = Gtk.StringList.new(
+                ["Brak połączenia z rozszerzeniem GNOME"]
+            )
+            self.window_dropdown.set_model(self.window_model)
+            self.window_dropdown.set_selected(0)
+            self.window_dropdown.set_sensitive(False)
+            self.window_details.set_text(
+                "Lista okien jest niedostępna."
+            )
+            self.window_status.set_text(
+                f"Nie można pobrać okien: {error}"
+            )
+
+        return GLib.SOURCE_CONTINUE
+
+    def update_window_list(self, records):
+        previous = self.get_selected_window()
+        previous_id = previous.get("id") if previous else None
+
+        self.window_records = records
+
+        labels = []
+
+        for record in records:
+            wm_class = record.get("wm_class") or "Aplikacja"
+            app_name = wm_class.split(".")[-1]
+            title = record.get("title") or "(bez tytułu)"
+
+            labels.append(f"{app_name} — {title}")
+
+        if not labels:
+            labels = ["Brak dostępnych okien"]
+
+        self.window_model = Gtk.StringList.new(labels)
+        self.window_dropdown.set_model(self.window_model)
+
+        self.window_dropdown.set_sensitive(bool(records))
+
+        selected_index = 0
+
+        if previous_id is not None:
+            for index, record in enumerate(records):
+                if record.get("id") == previous_id:
+                    selected_index = index
+                    break
+
+        self.window_dropdown.set_selected(selected_index)
+        self.update_selected_window_details()
+
+    def get_selected_window(self):
+        if not self.window_records:
+            return None
+
+        index = self.window_dropdown.get_selected()
+
+        if index >= len(self.window_records):
+            return None
+
+        return self.window_records[index]
+
+    def update_selected_window_details(self):
+        record = self.get_selected_window()
+
+        if record is None:
+            self.window_details.set_text(
+                "Nie wybrano okna"
+            )
+            return
+
+        self.window_details.set_text(
+            "Wybrane okno:\n"
+            f"Tytuł: {record.get('title') or '(bez tytułu)'}\n"
+            f"Proces: {record.get('wm_class') or 'Nieznany'}\n"
+            f"PID: {record.get('pid', '—')}\n"
+            f"ID okna: {record.get('id', '—')}"
+        )
+
+    def on_window_selection_changed(self, dropdown, param):
+        self.update_selected_window_details()
+
+    def on_refresh_clicked(self, button):
+        self.refresh_windows()
+
+    # ---------------------------------------------------------
+    # Timer
+    # ---------------------------------------------------------
+
     def on_preset_clicked(self, button, minutes):
         self.custom_time.set_value(minutes)
 
@@ -283,7 +557,11 @@ class ScreenTimeProtector(Adw.Application):
 
         self.status_label.set_text("Odliczanie trwa")
         self.update_timer()
-        self.timer_id = GLib.timeout_add_seconds(1, self.on_timer_tick)
+
+        self.timer_id = GLib.timeout_add_seconds(
+            1,
+            self.on_timer_tick,
+        )
 
     def on_stop_clicked(self, button):
         self.stop_timer("Odliczanie zatrzymane")
@@ -295,6 +573,7 @@ class ScreenTimeProtector(Adw.Application):
 
         self.deadline = None
         self.remaining_seconds = 0
+
         self.timer_label.set_text("00:00")
         self.progress.set_fraction(0)
         self.status_label.set_text(message)
@@ -312,12 +591,26 @@ class ScreenTimeProtector(Adw.Application):
             int(self.deadline - time.monotonic() + 0.999),
         )
 
-        minutes, seconds = divmod(self.remaining_seconds, 60)
-        self.timer_label.set_text(f"{minutes:02d}:{seconds:02d}")
+        minutes, seconds = divmod(
+            self.remaining_seconds,
+            60,
+        )
+
+        self.timer_label.set_text(
+            f"{minutes:02d}:{seconds:02d}"
+        )
 
         elapsed = self.total_seconds - self.remaining_seconds
-        fraction = elapsed / self.total_seconds if self.total_seconds else 0
-        self.progress.set_fraction(min(1.0, max(0.0, fraction)))
+
+        fraction = (
+            elapsed / self.total_seconds
+            if self.total_seconds
+            else 0
+        )
+
+        self.progress.set_fraction(
+            min(1.0, max(0.0, fraction))
+        )
 
     def on_timer_tick(self):
         self.update_timer()
@@ -325,23 +618,34 @@ class ScreenTimeProtector(Adw.Application):
         if self.remaining_seconds <= 0:
             self.timer_id = None
             self.deadline = None
+
             self.start_button.set_sensitive(True)
             self.custom_time.set_sensitive(True)
             self.stop_button.set_sensitive(False)
+
             self.status_label.set_text(
                 "Czas minął — przekazuję polecenie blokady do GNOME"
             )
+
             self.lock_screen()
             return GLib.SOURCE_REMOVE
 
         return GLib.SOURCE_CONTINUE
+
+    # ---------------------------------------------------------
+    # Blokada ekranu
+    # ---------------------------------------------------------
 
     def on_lock_clicked(self, button):
         self.lock_screen()
 
     def lock_screen(self):
         try:
-            bus = Gio.bus_get_sync(Gio.BusType.SESSION, None)
+            bus = Gio.bus_get_sync(
+                Gio.BusType.SESSION,
+                None,
+            )
+
             bus.call_sync(
                 "org.gnome.ScreenSaver",
                 "/org/gnome/ScreenSaver",
@@ -353,12 +657,57 @@ class ScreenTimeProtector(Adw.Application):
                 5000,
                 None,
             )
+
             self.status_label.set_text(
                 "Polecenie blokady ekranu przekazane do GNOME"
             )
+
         except Exception as error:
             self.status_label.set_text(
                 f"Nie udało się zablokować ekranu: {error}"
+            )
+
+
+
+    def on_test_window_lock_clicked(self, button):
+        record = self.get_selected_window()
+
+        if record is None:
+            self.window_status.set_text("Najpierw wybierz okno.")
+            return
+
+        try:
+            if self.session_bus is None:
+                self.session_bus = Gio.bus_get_sync(
+                    Gio.BusType.SESSION,
+                    None,
+                )
+
+            self.lock_token = secrets.token_urlsafe(32)
+
+            self.session_bus.call_sync(
+                SHELL_BUS,
+                SHELL_PATH,
+                SHELL_INTERFACE,
+                "LockWindow",
+                GLib.Variant(
+                    "(su)",
+                    (self.lock_token, int(record["id"])),
+                ),
+                GLib.VariantType.new("()"),
+                Gio.DBusCallFlags.NONE,
+                3000,
+                None,
+            )
+
+            self.window_status.set_text(
+                "Blokada testowa aktywna. Automatyczne odblokowanie za 15 sekund."
+            )
+
+        except Exception as error:
+            self.lock_token = None
+            self.window_status.set_text(
+                f"Nie udało się uruchomić blokady: {error}"
             )
 
 

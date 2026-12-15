@@ -1,0 +1,8 @@
+{
+  "uuid": "linux-screen-time-protector@jgu",
+  "name": "Linux Screen Time Protector",
+  "description": "Window focus monitoring and parent controls.",
+  "shell-version": ["51"],
+  "version": 1,
+  "settings-schema": "org.gnome.shell.extensions.linux-screen-time-protector"
+}

@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<schemalist>
+  <schema id="org.gnome.shell.extensions.linux-screen-time-protector"
+          path="/org/gnome/shell/extensions/linux-screen-time-protector/">
+    <key name="unlock-shortcut" type="as">
+      <default>['&lt;Super&gt;&lt;Shift&gt;p']</default>
+      <summary>Parent panel keyboard shortcut</summary>
+      <description>Opens the parent control panel.</description>
+    </key>
+  </schema>
+</schemalist>
