@@ -1,4 +1,5 @@
-"""Follows the Aurora theme chosen in the parent panel.
+"""Follows the Aurora theme and the language chosen in the parent panel or in
+the app's Settings.
 
 The only stored theme preference is the GSettings key "theme" of the GNOME
 Shell extension's schema (org.gnome.shell.extensions.linux-screen-time-protector).
@@ -13,6 +14,8 @@ import gi
 
 gi.require_version("Adw", "1")
 from gi.repository import Adw, Gio, GLib  # noqa: E402
+
+import i18n  # noqa: E402
 
 SCHEMA_ID = "org.gnome.shell.extensions.linux-screen-time-protector"
 EXTENSION_UUID = "linux-screen-time-protector@jgu"
@@ -56,14 +59,28 @@ def _load_settings():
 
 
 class ThemeSync:
-    def __init__(self):
+    def __init__(self, on_language_changed=None):
         self.settings = _load_settings()
+        self._on_language_changed = on_language_changed
 
         if self.settings is None:
+            i18n.set_language("system")
             return
 
         self.settings.connect("changed::theme", self._apply)
         self._apply()
+
+        if self.settings.props.settings_schema.has_key("language"):
+            i18n.set_language(self.settings.get_string("language"))
+            self.settings.connect("changed::language", self._language_changed)
+        else:
+            i18n.set_language("system")
+
+    def _language_changed(self, *args):
+        before = i18n.language()
+        after = i18n.set_language(self.settings.get_string("language"))
+        if after != before and self._on_language_changed:
+            self._on_language_changed()
 
     def _apply(self, *args):
         theme = self.settings.get_string("theme")

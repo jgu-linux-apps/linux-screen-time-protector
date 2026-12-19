@@ -11,6 +11,8 @@ gi.require_version("Adw", "1")
 
 from gi.repository import Gtk, Adw, Gio, GLib
 from pin_manager import PinManager
+from i18n import _, error_text, retranslate
+from i18n import language as i18n_language  # noqa: F401  (tests)
 from theme_sync import ThemeSync
 
 
@@ -68,7 +70,7 @@ class ScreenTimeProtector(Adw.Application):
             self.window.present()
             return
 
-        self.theme_sync = ThemeSync()
+        self.theme_sync = ThemeSync(on_language_changed=self.rebuild_ui)
         self.build_ui()
         self.window.present()
         GLib.idle_add(self.ensure_pin_configured)
@@ -89,8 +91,25 @@ class ScreenTimeProtector(Adw.Application):
 
         self.window.connect("close-request", self.on_close_request)
 
+        settings_action = Gio.SimpleAction.new("settings", None)
+        settings_action.connect("activate", self.on_settings_action)
+        self.add_action(settings_action)
+
+        self.build_content()
+        self.load_css()
+
+    def build_content(self):
         toolbar = Adw.ToolbarView()
         header = Adw.HeaderBar()
+
+        menu = Gio.Menu()
+        menu.append(_("Ustawienia"), "app.settings")
+        menu_button = Gtk.MenuButton(
+            icon_name="open-menu-symbolic",
+            menu_model=menu,
+            tooltip_text=_("Menu główne"),
+        )
+        header.pack_end(menu_button)
         toolbar.add_top_bar(header)
 
         root = Gtk.Box(
@@ -122,12 +141,12 @@ class ScreenTimeProtector(Adw.Application):
         )
         heading.set_margin_bottom(4)
 
-        title = Gtk.Label(label="Czas przed ekranem")
+        title = Gtk.Label(label=_("Czas przed ekranem"))
         title.add_css_class("title-1")
         title.set_halign(Gtk.Align.START)
 
         subtitle = Gtk.Label(
-            label="Prosta kontrola czasu korzystania z komputera"
+            label=_("Prosta kontrola czasu korzystania z komputera")
         )
         subtitle.add_css_class("dim-label")
         subtitle.set_halign(Gtk.Align.START)
@@ -153,7 +172,7 @@ class ScreenTimeProtector(Adw.Application):
         timer_content.set_margin_start(20)
         timer_content.set_margin_end(20)
 
-        timer_caption = Gtk.Label(label="POZOSTAŁY CZAS")
+        timer_caption = Gtk.Label(label=_("POZOSTAŁY CZAS"))
         timer_caption.add_css_class("caption")
         timer_caption.add_css_class("dim-label")
 
@@ -165,7 +184,7 @@ class ScreenTimeProtector(Adw.Application):
         self.progress.set_show_text(False)
 
         self.status_label = Gtk.Label(
-            label="Wybierz czas i rozpocznij odliczanie"
+            label=_("Wybierz czas i rozpocznij odliczanie")
         )
         self.status_label.add_css_class("dim-label")
         self.status_label.set_wrap(True)
@@ -179,7 +198,7 @@ class ScreenTimeProtector(Adw.Application):
         root.append(timer_card)
 
         # Wybór czasu
-        duration_title = Gtk.Label(label="Ustaw czas")
+        duration_title = Gtk.Label(label=_("Ustaw czas"))
         duration_title.add_css_class("title-3")
         duration_title.set_halign(Gtk.Align.START)
         root.append(duration_title)
@@ -193,7 +212,7 @@ class ScreenTimeProtector(Adw.Application):
         presets.set_min_children_per_line(3)
 
         for minutes in (10, 15, 30, 45, 60):
-            button = Gtk.Button(label=f"{minutes} min")
+            button = Gtk.Button(label=_("{minutes} min", minutes=minutes))
             button.add_css_class("pill")
             button.connect(
                 "clicked",
@@ -209,7 +228,7 @@ class ScreenTimeProtector(Adw.Application):
             spacing=12,
         )
 
-        custom_label = Gtk.Label(label="Własny czas (minuty)")
+        custom_label = Gtk.Label(label=_("Własny czas (minuty)"))
         custom_label.set_halign(Gtk.Align.START)
         custom_label.set_hexpand(True)
 
@@ -231,7 +250,7 @@ class ScreenTimeProtector(Adw.Application):
         )
         controls.set_homogeneous(True)
 
-        self.start_button = Gtk.Button(label="Rozpocznij")
+        self.start_button = Gtk.Button(label=_("Rozpocznij"))
         self.start_button.add_css_class("suggested-action")
         self.start_button.add_css_class("pill")
         self.start_button.connect(
@@ -239,7 +258,7 @@ class ScreenTimeProtector(Adw.Application):
             self.on_start_clicked,
         )
 
-        self.stop_button = Gtk.Button(label="Zatrzymaj")
+        self.stop_button = Gtk.Button(label=_("Zatrzymaj"))
         self.stop_button.add_css_class("pill")
         self.stop_button.set_sensitive(False)
         self.stop_button.connect(
@@ -267,14 +286,13 @@ class ScreenTimeProtector(Adw.Application):
         window_content.set_margin_start(18)
         window_content.set_margin_end(18)
 
-        window_title = Gtk.Label(label="Blokada aplikacji")
+        window_title = Gtk.Label(label=_("Blokada aplikacji"))
         window_title.add_css_class("title-3")
         window_title.set_halign(Gtk.Align.START)
 
         window_description = Gtk.Label(
-            label=(
-                "Wybierz otwarte okno aplikacji, "
-                "które chcesz objąć blokadą."
+            label=_(
+                "Wybierz otwarte okno aplikacji, które chcesz objąć blokadą."
             )
         )
         window_description.add_css_class("dim-label")
@@ -282,11 +300,11 @@ class ScreenTimeProtector(Adw.Application):
         window_description.set_halign(Gtk.Align.START)
         window_description.set_xalign(0)
 
-        select_label = Gtk.Label(label="Dostępne okna")
+        select_label = Gtk.Label(label=_("Dostępne okna"))
         select_label.set_halign(Gtk.Align.START)
 
         self.window_model = Gtk.StringList.new(
-            ["Ładowanie listy okien..."]
+            [_("Ładowanie listy okien...")]
         )
 
         self.window_dropdown = Gtk.DropDown.new(
@@ -311,7 +329,7 @@ class ScreenTimeProtector(Adw.Application):
             icon_name="view-refresh-symbolic"
         )
         self.refresh_button.set_tooltip_text(
-            "Odśwież listę okien"
+            _("Odśwież listę okien")
         )
         self.refresh_button.connect(
             "clicked",
@@ -321,7 +339,7 @@ class ScreenTimeProtector(Adw.Application):
         selection_row.append(self.refresh_button)
 
         self.window_details = Gtk.Label(
-            label="Nie wybrano okna"
+            label=_("Nie wybrano okna")
         )
         self.window_details.add_css_class("dim-label")
         self.window_details.set_wrap(True)
@@ -329,7 +347,7 @@ class ScreenTimeProtector(Adw.Application):
         self.window_details.set_xalign(0)
 
         self.window_status = Gtk.Label(
-            label="Oczekiwanie na połączenie z GNOME"
+            label=_("Oczekiwanie na połączenie z GNOME")
         )
         self.window_status.add_css_class("caption")
         self.window_status.add_css_class("dim-label")
@@ -342,7 +360,7 @@ class ScreenTimeProtector(Adw.Application):
         window_content.append(select_label)
         window_content.append(selection_row)
         self.lock_during_countdown = Gtk.CheckButton(
-            label="Zablokuj wybrane okno na czas odliczania"
+            label=_("Zablokuj wybrane okno na czas odliczania")
         )
         self.lock_during_countdown.set_active(True)
 
@@ -351,7 +369,7 @@ class ScreenTimeProtector(Adw.Application):
         window_content.append(self.window_status)
 
         self.test_lock_button = Gtk.Button(
-            label="Zablokuj wybrane okno (test 15 s)"
+            label=_("Zablokuj wybrane okno (test 15 s)")
         )
         self.test_lock_button.add_css_class("suggested-action")
         self.test_lock_button.add_css_class("pill")
@@ -380,12 +398,12 @@ class ScreenTimeProtector(Adw.Application):
         lock_content.set_margin_start(16)
         lock_content.set_margin_end(16)
 
-        lock_title = Gtk.Label(label="Blokada ekranu")
+        lock_title = Gtk.Label(label=_("Blokada ekranu"))
         lock_title.add_css_class("title-3")
         lock_title.set_halign(Gtk.Align.START)
 
         lock_description = Gtk.Label(
-            label=(
+            label=_(
                 "Możesz w dowolnym momencie zablokować ekran "
                 "za pomocą systemowego mechanizmu GNOME."
             )
@@ -396,7 +414,7 @@ class ScreenTimeProtector(Adw.Application):
         lock_description.set_xalign(0)
 
         self.lock_button = Gtk.Button(
-            label="Zablokuj ekran teraz"
+            label=_("Zablokuj ekran teraz")
         )
         self.lock_button.add_css_class("pill")
         self.lock_button.connect(
@@ -411,7 +429,115 @@ class ScreenTimeProtector(Adw.Application):
         root.append(lock_card)
 
         self.build_pin_card(root)
-        self.load_css()
+
+    def rebuild_ui(self):
+        """Builds the window content again in the new language, keeping state."""
+        if not hasattr(self, "window"):
+            return
+
+        minutes = self.custom_time.get_value_as_int()
+        lock_during = self.lock_during_countdown.get_active()
+        status = self.status_label.get_text()
+        settings_dialog = getattr(self, "settings_dialog", None)
+
+        self.build_content()
+
+        self.custom_time.set_value(minutes)
+        self.lock_during_countdown.set_active(lock_during)
+        running = self.deadline is not None
+        self.start_button.set_sensitive(not running)
+        self.custom_time.set_sensitive(not running)
+        self.stop_button.set_sensitive(running)
+        if running:
+            self.status_label.set_text(_("Odliczanie trwa"))
+            self.update_timer()
+        elif status:
+            self.status_label.set_text(retranslate(status))
+        self.update_pin_card()
+        self.refresh_windows()
+        if self.locked_window_label:
+            self.window_status.set_text(_(
+                "Okno zablokowane do końca odliczania: {window}",
+                window=self.locked_window_label,
+            ))
+
+        if settings_dialog is not None:
+            settings_dialog.close()
+            self.show_settings()
+
+    # ---------------------------------------------------------
+    # Settings
+    # ---------------------------------------------------------
+
+    def on_settings_action(self, action, parameter):
+        self.show_settings()
+
+    def show_settings(self):
+        settings = self.theme_sync.settings
+        dialog = Adw.PreferencesDialog(title=_("Ustawienia"))
+        page = Adw.PreferencesPage(
+            title=_("Ustawienia"),
+            icon_name="preferences-system-symbolic",
+        )
+        dialog.add(page)
+
+        group = Adw.PreferencesGroup(title=_("Wygląd"))
+        page.add(group)
+
+        if settings is None:
+            group.set_description(
+                _("Ustawienia są niedostępne: brak rozszerzenia GNOME.")
+            )
+
+        language_values = ["system", "pl", "en"]
+        language_row = Adw.ComboRow(
+            title=_("Język"),
+            subtitle=_("Język aplikacji i panelu rodzica"),
+            model=Gtk.StringList.new([_("Systemowy"), "Polski", "English"]),
+        )
+        theme_values = ["light", "dark"]
+        theme_row = Adw.ComboRow(
+            title=_("Motyw"),
+            subtitle=_("Aurora Light i Aurora Dark, wspólne z panelem rodzica"),
+            model=Gtk.StringList.new(["Aurora Light", "Aurora Dark"]),
+        )
+        group.add(language_row)
+        group.add(theme_row)
+
+        if settings is None:
+            language_row.set_sensitive(False)
+            theme_row.set_sensitive(False)
+        else:
+            def select(row, values, key):
+                value = settings.get_string(key)
+                row.set_selected(values.index(value) if value in values else 0)
+
+            # An older schema copy without "language": only the theme changes.
+            has_language = settings.props.settings_schema.has_key("language")
+            language_row.set_sensitive(has_language)
+            if has_language:
+                select(language_row, language_values, "language")
+            select(theme_row, theme_values, "theme")
+
+            def on_selected(row, param, values, key):
+                value = values[row.get_selected()]
+                if settings.get_string(key) != value:
+                    settings.set_string(key, value)
+
+            if has_language:
+                language_row.connect(
+                    "notify::selected", on_selected, language_values, "language")
+            theme_row.connect(
+                "notify::selected", on_selected, theme_values, "theme")
+
+        def on_closed(*args):
+            if getattr(self, "settings_dialog", None) is dialog:
+                self.settings_dialog = None
+
+        dialog.connect("closed", on_closed)
+        self.settings_dialog = dialog
+        self.settings_rows = (language_row, theme_row)
+        dialog.present(self.window)
 
 
     # ---------------------------------------------------------
@@ -430,7 +556,7 @@ class ScreenTimeProtector(Adw.Application):
         card.set_margin_bottom(18)
         card.set_hexpand(True)
 
-        title = Gtk.Label(label="PIN rodzica")
+        title = Gtk.Label(label=_("PIN rodzica"))
         title.set_xalign(0)
         title.add_css_class("heading")
         card.append(title)
@@ -456,22 +582,22 @@ class ScreenTimeProtector(Adw.Application):
             configured = self.pin_manager.is_configured()
         except Exception as error:
             self.pin_status_label.set_text(
-                f"Błąd konfiguracji PIN-u: {error}"
+                _("Błąd konfiguracji PIN-u: {error}", error=error_text(error))
             )
-            self.pin_button.set_label("Konfiguracja niedostępna")
+            self.pin_button.set_label(_("Konfiguracja niedostępna"))
             self.pin_button.set_sensitive(False)
             return
 
         if configured:
             self.pin_status_label.set_text(
-                "PIN rodzica jest skonfigurowany."
+                _("PIN rodzica jest skonfigurowany.")
             )
-            self.pin_button.set_label("Zmień PIN")
+            self.pin_button.set_label(_("Zmień PIN"))
         else:
             self.pin_status_label.set_text(
-                "Ustaw PIN, aby zabezpieczyć panel rodzica."
+                _("Ustaw PIN, aby zabezpieczyć panel rodzica.")
             )
-            self.pin_button.set_label("Ustaw PIN rodzica")
+            self.pin_button.set_label(_("Ustaw PIN rodzica"))
 
     def ensure_pin_configured(self):
         try:
@@ -496,7 +622,7 @@ class ScreenTimeProtector(Adw.Application):
 
     def show_pin_configuration_error(self, message):
         dialog = Gtk.Window(
-            title="Błąd konfiguracji PIN-u",
+            title=_("Błąd konfiguracji PIN-u"),
             transient_for=self.window,
             modal=True,
             default_width=420,
@@ -513,16 +639,17 @@ class ScreenTimeProtector(Adw.Application):
         content.set_margin_end(20)
 
         label = Gtk.Label(
-            label=(
+            label=_(
                 "Nie można bezpiecznie odczytać konfiguracji PIN-u.\n\n"
-                f"{message}\n\n"
-                "Aplikacja zostanie zamknięta."
+                "{message}\n\n"
+                "Aplikacja zostanie zamknięta.",
+                message=error_text(message),
             )
         )
         label.set_wrap(True)
         content.append(label)
 
-        button = Gtk.Button(label="Zamknij aplikację")
+        button = Gtk.Button(label=_("Zamknij aplikację"))
         button.connect("clicked", lambda *_: self.quit())
         content.append(button)
 
@@ -535,7 +662,7 @@ class ScreenTimeProtector(Adw.Application):
             return
 
         dialog = Gtk.Window(
-            title="Ustaw PIN rodzica" if first_setup else "Zmień PIN rodzica",
+            title=_("Ustaw PIN rodzica") if first_setup else _("Zmień PIN rodzica"),
             transient_for=self.window,
             modal=True,
             default_width=390,
@@ -553,9 +680,9 @@ class ScreenTimeProtector(Adw.Application):
 
         heading = Gtk.Label(
             label=(
-                "Ustaw sześciocyfrowy PIN rodzica."
+                _("Ustaw sześciocyfrowy PIN rodzica.")
                 if first_setup
-                else "Podaj aktualny PIN i ustaw nowy."
+                else _("Podaj aktualny PIN i ustaw nowy.")
             )
         )
         heading.set_xalign(0)
@@ -575,10 +702,10 @@ class ScreenTimeProtector(Adw.Application):
             return entry
 
         if not first_setup:
-            add_password_entry("current", "Aktualny PIN")
+            add_password_entry("current", _("Aktualny PIN"))
 
-        new_entry = add_password_entry("new", "Nowy PIN — 6 cyfr")
-        add_password_entry("confirmation", "Powtórz nowy PIN")
+        new_entry = add_password_entry("new", _("Nowy PIN — 6 cyfr"))
+        add_password_entry("confirmation", _("Powtórz nowy PIN"))
 
         status = Gtk.Label(label="")
         status.set_xalign(0)
@@ -592,8 +719,8 @@ class ScreenTimeProtector(Adw.Application):
         )
         buttons.set_halign(Gtk.Align.END)
 
-        cancel = Gtk.Button(label="Anuluj")
-        save = Gtk.Button(label="Zapisz PIN")
+        cancel = Gtk.Button(label=_("Anuluj"))
+        save = Gtk.Button(label=_("Zapisz PIN"))
         save.add_css_class("suggested-action")
 
         buttons.append(cancel)
@@ -636,7 +763,7 @@ class ScreenTimeProtector(Adw.Application):
                     )
 
             except Exception as error:
-                status.set_text(str(error))
+                status.set_text(error_text(error))
                 return
 
             self.update_pin_card()
@@ -717,29 +844,29 @@ class ScreenTimeProtector(Adw.Application):
 
             if not isinstance(records, list):
                 raise ValueError(
-                    "Nieprawidłowy format listy okien"
+                    _("Nieprawidłowy format listy okien")
                 )
 
             self.update_window_list(records)
 
             count = len(records)
             self.window_status.set_text(
-                f"Połączono z GNOME • Dostępne okna: {count}"
+                _("Połączono z GNOME • Dostępne okna: {count}", count=count)
             )
 
         except Exception as error:
             self.window_records = []
             self.window_model = Gtk.StringList.new(
-                ["Brak połączenia z rozszerzeniem GNOME"]
+                [_("Brak połączenia z rozszerzeniem GNOME")]
             )
             self.window_dropdown.set_model(self.window_model)
             self.window_dropdown.set_selected(0)
             self.window_dropdown.set_sensitive(False)
             self.window_details.set_text(
-                "Lista okien jest niedostępna."
+                _("Lista okien jest niedostępna.")
             )
             self.window_status.set_text(
-                f"Nie można pobrać okien: {error}"
+                _("Nie można pobrać okien: {error}", error=error)
             )
 
         return GLib.SOURCE_CONTINUE
@@ -759,14 +886,14 @@ class ScreenTimeProtector(Adw.Application):
         labels = []
 
         for record in records:
-            wm_class = record.get("wm_class") or "Aplikacja"
+            wm_class = record.get("wm_class") or _("Aplikacja")
             app_name = wm_class.split(".")[-1]
-            title = record.get("title") or "(bez tytułu)"
+            title = record.get("title") or _("(bez tytułu)")
 
             labels.append(f"{app_name} — {title}")
 
         if not labels:
-            labels = ["Brak dostępnych okien"]
+            labels = [_("Brak dostępnych okien")]
 
         self.window_model = Gtk.StringList.new(labels)
         self.window_dropdown.set_model(self.window_model)
@@ -800,16 +927,19 @@ class ScreenTimeProtector(Adw.Application):
 
         if record is None:
             self.window_details.set_text(
-                "Nie wybrano okna"
+                _("Nie wybrano okna")
             )
             return
 
         self.window_details.set_text(
-            "Wybrane okno:\n"
-            f"Tytuł: {record.get('title') or '(bez tytułu)'}\n"
-            f"Proces: {record.get('wm_class') or 'Nieznany'}\n"
-            f"PID: {record.get('pid', '—')}\n"
-            f"ID okna: {record.get('id', '—')}"
+            _(
+                "Wybrane okno:\nTytuł: {title}\nProces: {process}\n"
+                "PID: {pid}\nID okna: {id}",
+                title=record.get("title") or _("(bez tytułu)"),
+                process=record.get("wm_class") or _("Nieznany"),
+                pid=record.get("pid", "—"),
+                id=record.get("id", "—"),
+            )
         )
 
     def on_window_selection_changed(self, dropdown, param):
@@ -838,7 +968,7 @@ class ScreenTimeProtector(Adw.Application):
         self.custom_time.set_sensitive(False)
         self.stop_button.set_sensitive(True)
 
-        self.status_label.set_text("Odliczanie trwa")
+        self.status_label.set_text(_("Odliczanie trwa"))
         self.update_timer()
 
         self.timer_id = GLib.timeout_add_seconds(
@@ -857,22 +987,22 @@ class ScreenTimeProtector(Adw.Application):
             self.ask_pin_to_stop()
             return
 
-        self.stop_timer("Odliczanie zatrzymane")
+        self.stop_timer(_("Odliczanie zatrzymane"))
 
     def ask_pin_to_stop(self):
         entry = Gtk.PasswordEntry(
-            placeholder_text="6-cyfrowy PIN",
+            placeholder_text=_("6-cyfrowy PIN"),
             activates_default=True,
         )
 
         dialog = Adw.AlertDialog(
-            heading="PIN rodzica",
-            body="Podaj PIN rodzica, aby zatrzymać odliczanie "
-                 "i zdjąć blokadę okna.",
+            heading=_("PIN rodzica"),
+            body=_("Podaj PIN rodzica, aby zatrzymać odliczanie "
+                   "i zdjąć blokadę okna."),
             extra_child=entry,
         )
-        dialog.add_response("cancel", "Anuluj")
-        dialog.add_response("stop", "Zatrzymaj odliczanie")
+        dialog.add_response("cancel", _("Anuluj"))
+        dialog.add_response("stop", _("Zatrzymaj odliczanie"))
         dialog.set_response_appearance(
             "stop", Adw.ResponseAppearance.DESTRUCTIVE
         )
@@ -886,14 +1016,16 @@ class ScreenTimeProtector(Adw.Application):
             try:
                 verified = self.pin_manager.verify_pin(entry.get_text())
             except (ValueError, RuntimeError) as error:
-                self.status_label.set_text(f"Odliczanie trwa — {error}")
+                self.status_label.set_text(
+                    _("Odliczanie trwa — {error}", error=error_text(error))
+                )
                 return
 
             if verified:
-                self.stop_timer("Odliczanie zatrzymane przez rodzica")
+                self.stop_timer(_("Odliczanie zatrzymane przez rodzica"))
             else:
                 self.status_label.set_text(
-                    "Nieprawidłowy PIN — odliczanie trwa"
+                    _("Nieprawidłowy PIN — odliczanie trwa")
                 )
 
         dialog.connect("response", on_response)
@@ -965,7 +1097,7 @@ class ScreenTimeProtector(Adw.Application):
             self.stop_button.set_sensitive(False)
 
             self.status_label.set_text(
-                "Czas minął — przekazuję polecenie blokady do GNOME"
+                _("Czas minął — przekazuję polecenie blokady do GNOME")
             )
 
             self.lock_screen()
@@ -1000,12 +1132,12 @@ class ScreenTimeProtector(Adw.Application):
             )
 
             self.status_label.set_text(
-                "Polecenie blokady ekranu przekazane do GNOME"
+                _("Polecenie blokady ekranu przekazane do GNOME")
             )
 
         except Exception as error:
             self.status_label.set_text(
-                f"Nie udało się zablokować ekranu: {error}"
+                _("Nie udało się zablokować ekranu: {error}", error=error)
             )
 
 
@@ -1014,12 +1146,12 @@ class ScreenTimeProtector(Adw.Application):
         record = self.get_selected_window()
 
         if record is None:
-            self.window_status.set_text("Najpierw wybierz okno.")
+            self.window_status.set_text(_("Najpierw wybierz okno."))
             return
 
         if self.lock_token is not None:
             self.window_status.set_text(
-                "Blokada okna jest już aktywna."
+                _("Blokada okna jest już aktywna.")
             )
             return
 
@@ -1055,13 +1187,13 @@ class ScreenTimeProtector(Adw.Application):
             )
 
             self.window_status.set_text(
-                "Blokada aktywna. Odblokowanie za 15 sekund."
+                _("Blokada aktywna. Odblokowanie za 15 sekund.")
             )
 
         except Exception as error:
             self.lock_token = None
             self.window_status.set_text(
-                f"Nie udało się uruchomić blokady: {error}"
+                _("Nie udało się uruchomić blokady: {error}", error=error)
             )
 
     def on_window_lock_timeout(self):
@@ -1090,12 +1222,12 @@ class ScreenTimeProtector(Adw.Application):
                 )
 
             self.window_status.set_text(
-                "Blokada okna zakończona po 15 sekundach."
+                _("Blokada okna zakończona po 15 sekundach.")
             )
 
         except Exception as error:
             self.window_status.set_text(
-                f"Zakończenie blokady: {error}"
+                _("Zakończenie blokady: {error}", error=error)
             )
 
         finally:
@@ -1141,12 +1273,12 @@ class ScreenTimeProtector(Adw.Application):
 
         if record is None:
             self.window_status.set_text(
-                "Odliczanie bez blokady okna: nie wybrano okna."
+                _("Odliczanie bez blokady okna: nie wybrano okna.")
             )
             return
 
         if self.lock_token is not None:
-            self.window_status.set_text("Blokada okna jest już aktywna.")
+            self.window_status.set_text(_("Blokada okna jest już aktywna."))
             return
 
         try:
@@ -1172,16 +1304,19 @@ class ScreenTimeProtector(Adw.Application):
 
             self.lock_token = token
             self.locked_window_label = (
-                record.get("title") or record.get("wm_class") or "okno"
+                record.get("title") or record.get("wm_class") or _("okno")
             )
             self.window_status.set_text(
-                f"Okno zablokowane do końca odliczania: {self.locked_window_label}"
+                _(
+                    "Okno zablokowane do końca odliczania: {window}",
+                    window=self.locked_window_label,
+                )
             )
 
         except Exception as error:
             self.lock_token = None
             self.window_status.set_text(
-                f"Odliczanie bez blokady okna: {error}"
+                _("Odliczanie bez blokady okna: {error}", error=error)
             )
 
     def publish_status(self):
@@ -1212,7 +1347,7 @@ class ScreenTimeProtector(Adw.Application):
 
     def on_quit_action(self, action, parameter):
         if self.deadline is not None:
-            self.stop_timer("Odliczanie zatrzymane")
+            self.stop_timer(_("Odliczanie zatrzymane"))
 
         self.release_window_lock()
         self.quit()

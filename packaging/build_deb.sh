@@ -3,6 +3,7 @@
 # ~/Pobrane/apki_claude/linux-screen-time-protector/ (never overwrites a package there).
 # Usage: packaging/build_deb.sh                 (version below)
 #        REVISION=2 packaging/build_deb.sh      → 0.0.4-2, a rebuilt test package
+#        DIST_ONLY=1 packaging/build_deb.sh     → only dist/ (release asset), no copy
 set -euo pipefail
 cd "$(dirname "$0")/.."
 PKG=linux-screen-time-protector
@@ -12,13 +13,13 @@ VERSION=0.0.4
 DEBVER="$VERSION${REVISION:+-$REVISION}"
 DEST="$HOME/Pobrane/apki_claude/$PKG"
 OUT_NAME="${PKG}_${DEBVER}_all.deb"
-if [ -e "$DEST/$OUT_NAME" ]; then
+if [ -z "${DIST_ONLY:-}" ] && [ -e "$DEST/$OUT_NAME" ]; then
     echo "$DEST/$OUT_NAME already exists; use REVISION=<n> for a new test package." >&2
     exit 1
 fi
 
 echo "== checks"
-python3 -m py_compile src/main.py src/pin_manager.py src/theme_sync.py
+python3 -m py_compile src/main.py src/pin_manager.py src/theme_sync.py src/i18n.py
 if command -v node >/dev/null; then node --check gnome-extension/extension.js; fi
 glib-compile-schemas --strict --dry-run gnome-extension/schemas
 desktop-file-validate data/$APP_ID.desktop
@@ -31,7 +32,7 @@ SHARE="$ROOT/usr/share"
 EXT="$SHARE/gnome-shell/extensions/$UUID"
 install -d "$ROOT/DEBIAN" "$ROOT/usr/bin" "$SHARE/$PKG" "$SHARE/applications" \
     "$SHARE/doc/$PKG" "$EXT/schemas" "$EXT/pin-bridge"
-install -m 644 src/main.py src/pin_manager.py src/theme_sync.py "$SHARE/$PKG/"
+install -m 644 src/main.py src/pin_manager.py src/theme_sync.py src/i18n.py "$SHARE/$PKG/"
 cat > "$ROOT/usr/bin/$PKG" <<SH
 #!/bin/sh
 exec python3 /usr/share/$PKG/main.py "\$@"
@@ -81,7 +82,12 @@ fi
 exit 0
 SH
 chmod 755 "$ROOT/DEBIAN/postinst"
-mkdir -p dist "$DEST"
+mkdir -p dist
 dpkg-deb --root-owner-group --build "$ROOT" "dist/$OUT_NAME" >/dev/null
+if [ -n "${DIST_ONLY:-}" ]; then
+    echo "dist/$OUT_NAME"
+    exit 0
+fi
+mkdir -p "$DEST"
 cp -n "dist/$OUT_NAME" "$DEST/$OUT_NAME"
 echo "$DEST/$OUT_NAME"

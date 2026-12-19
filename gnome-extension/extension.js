@@ -14,6 +14,95 @@ import { Extension } from
     'resource:///org/gnome/shell/extensions/extension.js';
 
 const APP_ID = 'pl.jgu.LinuxScreenTimeProtector';
+
+// Interface texts: Polish source, English translation. The language comes from
+// the shared GSettings key "language" (system, pl, en), also set in the app.
+const EN = {
+    'Otwórz aplikację': 'Open the app',
+    'Panel rodzica…': 'Parent panel…',
+    'Zakończ': 'Quit',
+    'Pozostały czas: {time}': 'Time left: {time}',
+    'Odliczanie nieaktywne': 'No countdown running',
+    'Zablokowane okno: {window}': 'Locked window: {window}',
+    'Odliczanie trwa. Podaj PIN rodzica, aby je zatrzymać i zamknąć aplikację.':
+        'The countdown is running. Enter the parent PIN to stop it and quit the app.',
+    'Motyw Aurora Dark. Przełącz na Aurora Light': 'Aurora Dark theme. Switch to Aurora Light',
+    'Motyw Aurora Light. Przełącz na Aurora Dark': 'Aurora Light theme. Switch to Aurora Dark',
+    'Okno bez tytułu': 'Untitled window',
+    'Aplikacja': 'App',
+    'Panel rodzica': 'Parent panel',
+    'Wprowadź sześciocyfrowy PIN rodzica.': 'Enter the six-digit parent PIN.',
+    '6-cyfrowy PIN': '6-digit PIN',
+    'Anuluj': 'Cancel',
+    'Zatwierdź PIN': 'Confirm PIN',
+    'Wprowadź dokładnie 6 cyfr.': 'Enter exactly 6 digits.',
+    'Weryfikacja PIN-u...': 'Checking the PIN...',
+    'PIN nie jest skonfigurowany. Ustaw go w aplikacji.': 'No PIN is set. Set it in the app.',
+    'Nieprawidłowy PIN.': 'Wrong PIN.',
+    'Błąd weryfikacji: {error}': 'PIN check error: {error}',
+    'Nie można uruchomić weryfikacji: {error}': 'Cannot start the PIN check: {error}',
+    'Zarządzaj blokadami aplikacji i ekranu': 'Manage app and screen locks',
+    'OTWARTE OKNA': 'OPEN WINDOWS',
+    'Wybrano: {app} — {title}': 'Chosen: {app} — {title}',
+    'Nie wybrano okna. Kliknij kafelek, aby go wybrać.': 'No window chosen. Click a tile to choose it.',
+    'Nie znaleziono otwartych okien.': 'No open windows found.',
+    'ZABLOKOWANE': 'LOCKED',
+    'Zablokowane okno: {app} — {title}': 'Locked window: {app} — {title}',
+    'Brak aktywnej blokady': 'No active lock',
+    'Ekran: blokada ekranu niedostępna': 'Screen: screen lock not available',
+    'Ekran: zablokowany': 'Screen: locked',
+    'Ekran: odblokowany': 'Screen: unlocked',
+    'Zablokuj wybrane okno': 'Lock the chosen window',
+    'Najpierw wybierz okno z listy.': 'Choose a window from the list first.',
+    'Wybrane okno zostało zablokowane.': 'The chosen window is locked.',
+    'Nie można zablokować okna: {error}': 'Cannot lock the window: {error}',
+    'Odblokuj okno': 'Unlock the window',
+    'Nie ma aktywnej blokady.': 'There is no active lock.',
+    'Blokada okna została zdjęta.': 'The window lock is released.',
+    'Cały ekran': 'Whole screen',
+    'Zamyka panel i blokuje całą sesję.': 'Closes the panel and locks the whole session.',
+    'Zablokuj cały ekran': 'Lock the whole screen',
+    'Zamknij': 'Close',
+    // Messages of pin_manager.py (always Polish)
+    'PIN musi składać się z dokładnie 6 cyfr': 'The PIN must have exactly 6 digits',
+    'PIN nie został jeszcze skonfigurowany': 'The PIN is not set yet',
+    'Nieprawidłowa konfiguracja PIN-u': 'Invalid PIN setup',
+    'Plik PIN-u nie może być dowiązaniem symbolicznym': 'The PIN file must not be a symbolic link',
+    'Nieprawidłowy typ pliku PIN-u': 'Invalid PIN file type',
+    'Plik PIN-u należy do innego użytkownika': 'The PIN file belongs to another user',
+    'Katalog konfiguracji nie może być dowiązaniem symbolicznym':
+        'The settings folder must not be a symbolic link',
+};
+
+let language = 'pl';
+
+function setLanguage(setting) {
+    if (setting === 'pl' || setting === 'en') {
+        language = setting;
+    } else {
+        const name = GLib.get_language_names()[0] ?? '';
+        language = name.toLowerCase().startsWith('pl') ? 'pl' : 'en';
+    }
+}
+
+function _(text, values = null) {
+    let result = language === 'en' ? (EN[text] ?? text) : text;
+    if (values) {
+        result = result.replace(/\{(\w+)\}/g,
+            (match, key) => key in values ? String(values[key]) : match);
+    }
+    return result;
+}
+
+// A pin_manager message (Polish) in the current language.
+function pinErrorText(text) {
+    if (language !== 'en')
+        return text;
+    const wait = /^Zbyt wiele błędnych prób\. Spróbuj ponownie za (\d+) s\.$/.exec(text);
+    if (wait)
+        return `Too many wrong attempts. Try again in ${wait[1]} s.`;
+    return EN[text] ?? text;
+}
 const APP_OBJECT_PATH = '/pl/jgu/LinuxScreenTimeProtector';
 
 const RELOCK_LAUNCH_DELAY_MS = 600;
@@ -77,6 +166,11 @@ export default class LinuxScreenTimeProtectorExtension
             'changed::theme',
             () => this._applyTheme()
         );
+        setLanguage(this._settings.get_string('language'));
+        this._languageChangedId = this._settings.connect(
+            'changed::language',
+            () => this._onLanguageChanged()
+        );
         Main.wm.addKeybinding(
             'unlock-shortcut',
             this._settings,
@@ -135,6 +229,11 @@ export default class LinuxScreenTimeProtectorExtension
         if (this._themeChangedId) {
             this._settings.disconnect(this._themeChangedId);
             this._themeChangedId = 0;
+        }
+
+        if (this._languageChangedId) {
+            this._settings.disconnect(this._languageChangedId);
+            this._languageChangedId = 0;
         }
 
         this._themeTargets = null;
@@ -206,6 +305,26 @@ export default class LinuxScreenTimeProtectorExtension
         this._indicator = null;
     }
 
+    // Panels are built in the new language when opened again; the top bar menu
+    // is rebuilt at once.
+    _onLanguageChanged() {
+        const before = language;
+        setLanguage(this._settings.get_string('language'));
+        if (language === before)
+            return;
+
+        if (this._parentDialog) {
+            this._parentDialog.close();
+            this._parentDialog = null;
+        }
+
+        if (this._indicator) {
+            this._indicator.destroy();
+            this._indicator = null;
+            this._createIndicator();
+        }
+    }
+
     _createIndicator() {
         const indicator = new PanelMenu.Button(
             0.0,
@@ -259,14 +378,14 @@ export default class LinuxScreenTimeProtectorExtension
         menu.addMenuItem(header);
 
         menu.addMenuItem(new PopupMenu.PopupSeparatorMenuItem());
-        menu.addAction('Otwórz aplikację', () => {
+        menu.addAction(_('Otwórz aplikację'), () => {
             Shell.AppSystem.get_default()
                 .lookup_app(`${APP_ID}.desktop`)
                 ?.activate();
         });
-        menu.addAction('Panel rodzica…', () => this._showParentPanel());
+        menu.addAction(_('Panel rodzica…'), () => this._showParentPanel());
         menu.addMenuItem(new PopupMenu.PopupSeparatorMenuItem());
-        menu.addAction('Zakończ', () => this._requestAppQuit());
+        menu.addAction(_('Zakończ'), () => this._requestAppQuit());
 
         Main.panel.addToStatusArea(this.uuid, indicator);
         this._indicator = indicator;
@@ -295,10 +414,10 @@ export default class LinuxScreenTimeProtectorExtension
         this._panelTime.text = time;
         this._panelTime.visible = Boolean(status.running);
         this._menuStatus.text = status.running
-            ? `Pozostały czas: ${time}`
-            : 'Odliczanie nieaktywne';
+            ? _('Pozostały czas: {time}', {time})
+            : _('Odliczanie nieaktywne');
         this._menuLocked.text = status.locked_window
-            ? `Zablokowane okno: ${status.locked_window}`
+            ? _('Zablokowane okno: {window}', {window: status.locked_window})
             : '';
         this._menuLocked.visible = Boolean(status.locked_window);
     }
@@ -314,8 +433,8 @@ export default class LinuxScreenTimeProtectorExtension
         }
 
         this._showParentPanel({
-            description: 'Odliczanie trwa. Podaj PIN rodzica, ' +
-                'aby je zatrzymać i zamknąć aplikację.',
+            description: _('Odliczanie trwa. Podaj PIN rodzica, ' +
+                'aby je zatrzymać i zamknąć aplikację.'),
             onVerified: quit
         });
     }
@@ -414,8 +533,8 @@ export default class LinuxScreenTimeProtectorExtension
                 ? 'weather-clear-night-symbolic'
                 : 'weather-clear-symbolic';
             target.toggle.accessible_name = theme === 'dark'
-                ? 'Motyw Aurora Dark. Przełącz na Aurora Light'
-                : 'Motyw Aurora Light. Przełącz na Aurora Dark';
+                ? _('Motyw Aurora Dark. Przełącz na Aurora Light')
+                : _('Motyw Aurora Light. Przełącz na Aurora Dark');
         }
     }
 
@@ -518,14 +637,14 @@ export default class LinuxScreenTimeProtectorExtension
     _describeWindow(window) {
         const app = Shell.WindowTracker.get_default().get_window_app(window);
         const wmClass = window.get_wm_class() || '';
-        const title = window.get_title() || 'Okno bez tytułu';
+        const title = window.get_title() || _('Okno bez tytułu');
 
         // A window without a .desktop file gets a "window-backed" app whose
         // name is only its technical id: show the window title instead.
         if (!app || app.is_window_backed()) {
             return {
                 app,
-                appName: window.get_title() || wmClass || 'Aplikacja',
+                appName: window.get_title() || wmClass || _('Aplikacja'),
                 title: wmClass || title
             };
         }
@@ -557,19 +676,19 @@ export default class LinuxScreenTimeProtectorExtension
 
         const dialog = this._createThemedDialog(
             'stp-pin',
-            'Panel rodzica',
+            _('Panel rodzica'),
             'Linux Screen Time Protector'
         );
 
         const description = new St.Label({
             text: options.description ??
-                'Wprowadź sześciocyfrowy PIN rodzica.',
+                _('Wprowadź sześciocyfrowy PIN rodzica.'),
             style_class: 'stp-pin-description'
         });
         description.clutter_text.line_wrap = true;
 
         const pinEntry = new St.PasswordEntry({
-            hint_text: '6-cyfrowy PIN',
+            hint_text: _('6-cyfrowy PIN'),
             can_focus: true,
             show_peek_icon: false,
             style_class: 'stp-entry',
@@ -586,7 +705,7 @@ export default class LinuxScreenTimeProtectorExtension
         dialog.contentLayout.add_child(status);
 
         dialog.addButton({
-            label: 'Anuluj',
+            label: _('Anuluj'),
             action: () => dialog.close(),
             key: Clutter.KEY_Escape
         });
@@ -599,7 +718,7 @@ export default class LinuxScreenTimeProtectorExtension
         );
 
         const confirm = dialog.addButton({
-            label: 'Zatwierdź PIN',
+            label: _('Zatwierdź PIN'),
             default: true,
             action: verify
         });
@@ -624,7 +743,7 @@ export default class LinuxScreenTimeProtectorExtension
         const pin = pinEntry.get_text();
 
         if (!/^[0-9]{6}$/.test(pin)) {
-            status.set_text('Wprowadź dokładnie 6 cyfr.');
+            status.set_text(_('Wprowadź dokładnie 6 cyfr.'));
             return;
         }
 
@@ -632,7 +751,7 @@ export default class LinuxScreenTimeProtectorExtension
             return;
 
         this._pinVerificationRunning = true;
-        status.set_text('Weryfikacja PIN-u...');
+        status.set_text(_('Weryfikacja PIN-u...'));
 
         const helper = GLib.build_filenamev([
             this.path,
@@ -665,14 +784,16 @@ export default class LinuxScreenTimeProtectorExtension
 
                         if (!response.configured) {
                             status.set_text(
-                                'PIN nie jest skonfigurowany. Ustaw go w aplikacji.'
+                                _('PIN nie jest skonfigurowany. Ustaw go w aplikacji.')
                             );
                             return;
                         }
 
                         if (!response.verified) {
                             status.set_text(
-                                response.error || 'Nieprawidłowy PIN.'
+                                response.error
+                                    ? pinErrorText(response.error)
+                                    : _('Nieprawidłowy PIN.')
                             );
                             pinEntry.set_text('');
                             return;
@@ -696,7 +817,7 @@ export default class LinuxScreenTimeProtectorExtension
 
                     } catch (error) {
                         status.set_text(
-                            `Błąd weryfikacji: ${error.message}`
+                            _('Błąd weryfikacji: {error}', {error: error.message})
                         );
                     }
                 }
@@ -705,7 +826,7 @@ export default class LinuxScreenTimeProtectorExtension
         } catch (error) {
             this._pinVerificationRunning = false;
             status.set_text(
-                `Nie można uruchomić weryfikacji: ${error.message}`
+                _('Nie można uruchomić weryfikacji: {error}', {error: error.message})
             );
         }
     }
@@ -713,8 +834,8 @@ export default class LinuxScreenTimeProtectorExtension
     _showAuthenticatedParentPanel() {
         const dialog = this._createThemedDialog(
             'stp-panel',
-            'Panel rodzica',
-            'Zarządzaj blokadami aplikacji i ekranu'
+            _('Panel rodzica'),
+            _('Zarządzaj blokadami aplikacji i ekranu')
         );
 
         // --- Lock status ---
@@ -768,7 +889,7 @@ export default class LinuxScreenTimeProtectorExtension
 
         const sectionHead = new St.BoxLayout({style_class: 'stp-section-head'});
         sectionHead.add_child(new St.Label({
-            text: 'OTWARTE OKNA',
+            text: _('OTWARTE OKNA'),
             style_class: 'stp-section-title',
             y_align: Clutter.ActorAlign.CENTER
         }));
@@ -812,10 +933,11 @@ export default class LinuxScreenTimeProtectorExtension
 
             if (selected) {
                 selectionStatus.text =
-                    `Wybrano: ${selected.appName} — ${selected.title}`;
+                    _('Wybrano: {app} — {title}',
+                        {app: selected.appName, title: selected.title});
                 selectionStatus.remove_style_class_name('stp-muted');
             } else {
-                selectionStatus.text = 'Nie wybrano okna. Kliknij kafelek, aby go wybrać.';
+                selectionStatus.text = _('Nie wybrano okna. Kliknij kafelek, aby go wybrać.');
                 selectionStatus.add_style_class_name('stp-muted');
             }
         };
@@ -828,7 +950,7 @@ export default class LinuxScreenTimeProtectorExtension
 
         if (windows.length === 0) {
             windowList.add_child(new St.Label({
-                text: 'Nie znaleziono otwartych okien.',
+                text: _('Nie znaleziono otwartych okien.'),
                 style_class: 'stp-empty',
                 x_expand: true
             }));
@@ -871,7 +993,7 @@ export default class LinuxScreenTimeProtectorExtension
             box.add_child(text);
 
             const chip = new St.Label({
-                text: 'ZABLOKOWANE',
+                text: _('ZABLOKOWANE'),
                 style_class: 'stp-tile-chip',
                 y_align: Clutter.ActorAlign.CENTER,
                 visible: false
@@ -918,20 +1040,20 @@ export default class LinuxScreenTimeProtectorExtension
             if (this._lockedWindow) {
                 const {appName, title} =
                     this._describeWindow(this._lockedWindow);
-                lockStatus.text = `Zablokowane okno: ${appName} — ${title}`;
+                lockStatus.text = _('Zablokowane okno: {app} — {title}', {app: appName, title});
                 statusCard.add_style_class_name('stp-locked');
             } else {
-                lockStatus.text = 'Brak aktywnej blokady';
+                lockStatus.text = _('Brak aktywnej blokady');
                 statusCard.remove_style_class_name('stp-locked');
             }
 
             const shield = Main.screenShield;
             if (!shield)
-                screenStatus.text = 'Ekran: blokada ekranu niedostępna';
+                screenStatus.text = _('Ekran: blokada ekranu niedostępna');
             else if (shield.locked)
-                screenStatus.text = 'Ekran: zablokowany';
+                screenStatus.text = _('Ekran: zablokowany');
             else
-                screenStatus.text = 'Ekran: odblokowany';
+                screenStatus.text = _('Ekran: odblokowany');
 
             for (const tile of tiles)
                 tile.chip.visible = tile.window === this._lockedWindow;
@@ -940,7 +1062,7 @@ export default class LinuxScreenTimeProtectorExtension
         // --- Actions ---
 
         const lockButton = this._createActionButton(
-            'Zablokuj wybrane okno',
+            _('Zablokuj wybrane okno'),
             'changes-prevent-symbolic',
             'stp-primary'
         );
@@ -948,7 +1070,7 @@ export default class LinuxScreenTimeProtectorExtension
 
         lockButton.connect('clicked', () => {
             if (this._parentSelectedWindowId === null) {
-                showFeedback('Najpierw wybierz okno z listy.', true);
+                showFeedback(_('Najpierw wybierz okno z listy.'), true);
                 return;
             }
 
@@ -960,30 +1082,30 @@ export default class LinuxScreenTimeProtectorExtension
                 );
 
                 refreshStatus();
-                showFeedback('Wybrane okno zostało zablokowane.');
+                showFeedback(_('Wybrane okno zostało zablokowane.'));
             } catch (error) {
                 showFeedback(
-                    `Nie można zablokować okna: ${error.message}`,
+                    _('Nie można zablokować okna: {error}', {error: error.message}),
                     true
                 );
             }
         });
 
         const unlockButton = this._createActionButton(
-            'Odblokuj okno',
+            _('Odblokuj okno'),
             'changes-allow-symbolic',
             'stp-secondary'
         );
 
         unlockButton.connect('clicked', () => {
             if (!this._lockedWindow && !this._relockApp) {
-                showFeedback('Nie ma aktywnej blokady.', true);
+                showFeedback(_('Nie ma aktywnej blokady.'), true);
                 return;
             }
 
             this._clearLock();
             refreshStatus();
-            showFeedback('Blokada okna została zdjęta.');
+            showFeedback(_('Blokada okna została zdjęta.'));
         });
 
         const actions = new St.BoxLayout({
@@ -1004,17 +1126,17 @@ export default class LinuxScreenTimeProtectorExtension
             y_align: Clutter.ActorAlign.CENTER
         });
         screenText.add_child(new St.Label({
-            text: 'Cały ekran',
+            text: _('Cały ekran'),
             style_class: 'stp-screen-title'
         }));
         screenText.add_child(new St.Label({
-            text: 'Zamyka panel i blokuje całą sesję.',
+            text: _('Zamyka panel i blokuje całą sesję.'),
             style_class: 'stp-screen-desc'
         }));
         screenCard.add_child(screenText);
 
         const screenButton = this._createActionButton(
-            'Zablokuj cały ekran',
+            _('Zablokuj cały ekran'),
             'system-lock-screen-symbolic',
             'stp-danger'
         );
@@ -1042,7 +1164,7 @@ export default class LinuxScreenTimeProtectorExtension
         dialog.contentLayout.add_child(screenCard);
 
         dialog.addButton({
-            label: 'Zamknij',
+            label: _('Zamknij'),
             action: () => dialog.close(),
             key: Clutter.KEY_Escape
         });

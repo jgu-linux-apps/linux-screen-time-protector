@@ -16,5 +16,15 @@
       <summary>Aurora theme</summary>
       <description>Aurora Light or Aurora Dark. Shared by the parent panel and the application.</description>
     </key>
+    <key name="language" type="s">
+      <choices>
+        <choice value="system"/>
+        <choice value="pl"/>
+        <choice value="en"/>
+      </choices>
+      <default>'system'</default>
+      <summary>Language</summary>
+      <description>Language of the app and the parent panel: system, pl (Polish) or en (English).</description>
+    </key>
   </schema>
 </schemalist>
