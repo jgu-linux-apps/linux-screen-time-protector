@@ -1,0 +1,74 @@
+Linux Screen Time Protector (linux-screen-time-protector) - Freeware License (No Modifications), version 1.0
+
+Copyright (c) 2026 JGu ("the Author")
+Created by: JGu. Supported by Claude.
+
+1. Definitions
+
+"Software" means Linux Screen Time Protector (linux-screen-time-protector): its source
+code, documentation, icons, translations and the packages built from them (for
+example the .deb file), as published by the Author under this license.
+"You" means any person who uses or redistributes the Software.
+
+2. Permission
+
+The Author grants You a worldwide, non-exclusive, royalty-free license to:
+
+  a) install and use the Software for private or commercial purposes on any
+     number of devices;
+  b) copy and redistribute the Software in its original, unmodified form,
+     provided that You include this license and all copyright notices and do
+     not charge a fee for the Software itself;
+  c) read the source code and study how the Software works.
+
+3. Restrictions
+
+Except where mandatory law gives You the right, You may NOT:
+
+  a) modify, adapt, translate, or create derivative works from the Software or
+     any part of it. This includes changing, adding or removing code, texts,
+     translations, icons or other files in the Software or in its packages;
+  b) sell, rent, lease or sublicense the Software, or include it in a product
+     or package that is sold;
+  c) remove or alter any license text, copyright notice or notice from this
+     license;
+  d) present a modified copy as the Software, or present the Software as Your
+     own work.
+
+Using the settings that the Software itself offers (for example the timer,
+the parent PIN, the window lock or the theme) is use, not modification.
+
+4. Third-party components
+
+The Software uses third-party components such as GNOME Shell, GTK,
+Libadwaita, PyGObject and Python. They are NOT covered by this license. Each
+of them stays under its own license, which gives You the rights stated there.
+Nothing in this license limits those rights.
+
+5. Not a security product
+
+The Software is unofficial and not affiliated with, endorsed by or sponsored
+by the GNOME Project or Canonical. It helps parents limit screen time on a
+GNOME desktop, but it is NOT a tamper-resistant parental control system: a
+user with a terminal, administrator rights or another account can get around
+it. Do not rely on it where safety is at stake.
+
+6. No warranty, limitation of liability
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHOR BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN
+ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION
+WITH THE SOFTWARE OR ITS USE, INCLUDING ANY USE OF THE SOFTWARE TO SUPERVISE OTHERS.
+
+7. Termination
+
+This license ends automatically if You breach it. You must then stop using and
+distributing the Software and delete Your copies.
+
+8. General
+
+Mandatory law, including consumer protection law, is not affected by this
+license. If a provision of this license is invalid, the rest remains in
+force.

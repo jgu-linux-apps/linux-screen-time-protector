@@ -11,6 +11,7 @@ gi.require_version("Adw", "1")
 
 from gi.repository import Gtk, Adw, Gio, GLib
 from pin_manager import PinManager
+from theme_sync import ThemeSync
 
 
 APP_ID = "pl.jgu.LinuxScreenTimeProtector"
@@ -41,6 +42,21 @@ class ScreenTimeProtector(Adw.Application):
         self.session_bus = None
         self.lock_token = None
         self.window_lock_timer_id = None
+        self.locked_window_label = None
+
+        # Read by the panel icon of the GNOME Shell extension (org.gtk.Actions):
+        # "status" carries the countdown state, "quit" closes the app.
+        self.status_action = Gio.SimpleAction.new_stateful(
+            "status",
+            None,
+            GLib.Variant("s", "{}"),
+        )
+        self.status_action.set_enabled(False)
+        self.add_action(self.status_action)
+
+        quit_action = Gio.SimpleAction.new("quit", None)
+        quit_action.connect("activate", self.on_quit_action)
+        self.add_action(quit_action)
 
         self.connect(
             "shutdown",
@@ -52,6 +68,7 @@ class ScreenTimeProtector(Adw.Application):
             self.window.present()
             return
 
+        self.theme_sync = ThemeSync()
         self.build_ui()
         self.window.present()
         GLib.idle_add(self.ensure_pin_configured)
@@ -69,6 +86,8 @@ class ScreenTimeProtector(Adw.Application):
             default_width=560,
             default_height=820,
         )
+
+        self.window.connect("close-request", self.on_close_request)
 
         toolbar = Adw.ToolbarView()
         header = Adw.HeaderBar()
@@ -322,6 +341,12 @@ class ScreenTimeProtector(Adw.Application):
         window_content.append(window_description)
         window_content.append(select_label)
         window_content.append(selection_row)
+        self.lock_during_countdown = Gtk.CheckButton(
+            label="Zablokuj wybrane okno na czas odliczania"
+        )
+        self.lock_during_countdown.set_active(True)
+
+        window_content.append(self.lock_during_countdown)
         window_content.append(self.window_details)
         window_content.append(self.window_status)
 
@@ -723,6 +748,12 @@ class ScreenTimeProtector(Adw.Application):
         previous = self.get_selected_window()
         previous_id = previous.get("id") if previous else None
 
+        # The app's own window is never a lock target.
+        records = [
+            record for record in records
+            if record.get("wm_class") != APP_ID
+        ]
+
         self.window_records = records
 
         labels = []
@@ -815,8 +846,60 @@ class ScreenTimeProtector(Adw.Application):
             self.on_timer_tick,
         )
 
+        if self.lock_during_countdown.get_active():
+            self.lock_selected_window_for_countdown()
+
+        self.publish_status()
+
     def on_stop_clicked(self, button):
+        # A running countdown is stopped only with the parent PIN.
+        if self.deadline is not None and self.pin_manager.is_configured():
+            self.ask_pin_to_stop()
+            return
+
         self.stop_timer("Odliczanie zatrzymane")
+
+    def ask_pin_to_stop(self):
+        entry = Gtk.PasswordEntry(
+            placeholder_text="6-cyfrowy PIN",
+            activates_default=True,
+        )
+
+        dialog = Adw.AlertDialog(
+            heading="PIN rodzica",
+            body="Podaj PIN rodzica, aby zatrzymać odliczanie "
+                 "i zdjąć blokadę okna.",
+            extra_child=entry,
+        )
+        dialog.add_response("cancel", "Anuluj")
+        dialog.add_response("stop", "Zatrzymaj odliczanie")
+        dialog.set_response_appearance(
+            "stop", Adw.ResponseAppearance.DESTRUCTIVE
+        )
+        dialog.set_default_response("stop")
+        dialog.set_close_response("cancel")
+
+        def on_response(dialog, response):
+            if response != "stop":
+                return
+
+            try:
+                verified = self.pin_manager.verify_pin(entry.get_text())
+            except (ValueError, RuntimeError) as error:
+                self.status_label.set_text(f"Odliczanie trwa — {error}")
+                return
+
+            if verified:
+                self.stop_timer("Odliczanie zatrzymane przez rodzica")
+            else:
+                self.status_label.set_text(
+                    "Nieprawidłowy PIN — odliczanie trwa"
+                )
+
+        dialog.connect("response", on_response)
+        self.stop_pin_dialog = (dialog, entry)
+        dialog.present(self.window)
+        entry.grab_focus()
 
     def stop_timer(self, message):
         if self.timer_id is not None:
@@ -833,6 +916,9 @@ class ScreenTimeProtector(Adw.Application):
         self.start_button.set_sensitive(True)
         self.custom_time.set_sensitive(True)
         self.stop_button.set_sensitive(False)
+
+        self.release_window_lock()
+        self.publish_status()
 
     def update_timer(self):
         if self.deadline is None:
@@ -866,10 +952,13 @@ class ScreenTimeProtector(Adw.Application):
 
     def on_timer_tick(self):
         self.update_timer()
+        self.publish_status()
 
         if self.remaining_seconds <= 0:
             self.timer_id = None
             self.deadline = None
+            self.release_window_lock()
+            self.publish_status()
 
             self.start_button.set_sensitive(True)
             self.custom_time.set_sensitive(True)
@@ -1021,6 +1110,7 @@ class ScreenTimeProtector(Adw.Application):
 
         token = self.lock_token
         self.lock_token = None
+        self.locked_window_label = None
 
         if token is None:
             return
@@ -1045,6 +1135,87 @@ class ScreenTimeProtector(Adw.Application):
 
         except Exception as error:
             print(f"[Screen Time Protector] Unlock on shutdown: {error}")
+
+    def lock_selected_window_for_countdown(self):
+        record = self.get_selected_window()
+
+        if record is None:
+            self.window_status.set_text(
+                "Odliczanie bez blokady okna: nie wybrano okna."
+            )
+            return
+
+        if self.lock_token is not None:
+            self.window_status.set_text("Blokada okna jest już aktywna.")
+            return
+
+        try:
+            if self.session_bus is None:
+                self.session_bus = Gio.bus_get_sync(
+                    Gio.BusType.SESSION,
+                    None,
+                )
+
+            token = secrets.token_urlsafe(32)
+
+            self.session_bus.call_sync(
+                SHELL_BUS,
+                SHELL_PATH,
+                SHELL_INTERFACE,
+                "LockWindow",
+                GLib.Variant("(su)", (token, int(record["id"]))),
+                GLib.VariantType.new("()"),
+                Gio.DBusCallFlags.NONE,
+                3000,
+                None,
+            )
+
+            self.lock_token = token
+            self.locked_window_label = (
+                record.get("title") or record.get("wm_class") or "okno"
+            )
+            self.window_status.set_text(
+                f"Okno zablokowane do końca odliczania: {self.locked_window_label}"
+            )
+
+        except Exception as error:
+            self.lock_token = None
+            self.window_status.set_text(
+                f"Odliczanie bez blokady okna: {error}"
+            )
+
+    def publish_status(self):
+        state = {
+            "running": self.deadline is not None,
+            "remaining": int(self.remaining_seconds),
+            "total": int(self.total_seconds),
+            "locked_window": (
+                self.locked_window_label
+                if self.lock_token is not None
+                else None
+            ),
+        }
+        self.status_action.set_state(
+            GLib.Variant("s", json.dumps(state, ensure_ascii=False))
+        )
+
+    def on_close_request(self, window):
+        # With the panel icon (extension) available, closing only hides
+        # the window: the countdown keeps going and the icon reopens it.
+        try:
+            self.call_shell_extension("GetLockState")
+        except Exception:
+            return False
+
+        window.set_visible(False)
+        return True
+
+    def on_quit_action(self, action, parameter):
+        if self.deadline is not None:
+            self.stop_timer("Odliczanie zatrzymane")
+
+        self.release_window_lock()
+        self.quit()
 
     def on_application_shutdown(self, application):
         self.release_window_lock()

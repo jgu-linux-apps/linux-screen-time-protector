@@ -7,5 +7,14 @@
       <summary>Parent panel keyboard shortcut</summary>
       <description>Opens the parent control panel.</description>
     </key>
+    <key name="theme" type="s">
+      <choices>
+        <choice value="light"/>
+        <choice value="dark"/>
+      </choices>
+      <default>'light'</default>
+      <summary>Aurora theme</summary>
+      <description>Aurora Light or Aurora Dark. Shared by the parent panel and the application.</description>
+    </key>
   </schema>
 </schemalist>

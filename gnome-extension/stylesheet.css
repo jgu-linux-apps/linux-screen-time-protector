@@ -1,0 +1,455 @@
+/*
+ * Linux Screen Time Protector — parent panel, Aurora Light / Aurora Dark.
+ *
+ * The panel does not follow the Shell theme: every colour below is set by the
+ * extension. The theme class (.stp-light or .stp-dark) sits on the dialog
+ * surface next to .modal-dialog, so these rules win over the Shell's
+ * ".modal-dialog ..." rules by specificity.
+ */
+
+/* ---------- Layout (shared by both themes) ---------- */
+
+.modal-dialog.stp-dialog {
+    border-radius: 24px;
+    padding: 22px 24px 20px;
+    spacing: 14px;
+}
+
+.stp-dialog .modal-dialog-content-box {
+    padding-top: 0;
+    spacing: 14px;
+}
+
+.stp-panel { width: 520px; }
+.stp-pin { width: 400px; }
+
+.stp-header { spacing: 12px; }
+.stp-header-text { spacing: 2px; }
+.stp-brand {
+    width: 40px;
+    height: 40px;
+    border-radius: 13px;
+    background-gradient-direction: vertical;
+    color: #ffffff;
+}
+.stp-brand-icon { icon-size: 20px; }
+.stp-title { font-size: 19px; font-weight: 800; }
+.stp-subtitle { font-size: 12px; font-weight: 600; }
+
+.stp-theme-toggle {
+    width: 38px;
+    height: 38px;
+    border-radius: 99px;
+    transition-duration: 120ms;
+}
+.stp-theme-toggle-icon { icon-size: 18px; }
+
+.stp-aurora-line {
+    height: 3px;
+    border-radius: 99px;
+    background-gradient-direction: horizontal;
+}
+
+.stp-status {
+    border-radius: 16px;
+    padding: 12px 14px;
+    spacing: 8px;
+}
+.stp-status-row { spacing: 10px; }
+.stp-status-dot {
+    width: 10px;
+    height: 10px;
+    border-radius: 99px;
+}
+.stp-status-icon { icon-size: 16px; }
+.stp-status-label { font-size: 13px; font-weight: 600; }
+.stp-status-main { font-size: 14px; font-weight: 800; }
+.stp-status-screen { font-size: 12px; font-weight: 600; }
+
+.stp-section-head { spacing: 8px; padding: 2px 2px 0; }
+.stp-section-title {
+    font-size: 11px;
+    font-weight: 800;
+}
+.stp-count {
+    font-size: 11px;
+    font-weight: 800;
+    border-radius: 99px;
+    padding: 1px 8px;
+}
+
+.stp-window-scroll { max-height: 264px; }
+.stp-window-list { spacing: 8px; padding-right: 2px; }
+
+.stp-tile {
+    border-radius: 14px;
+    padding: 10px 12px;
+    border-width: 2px;
+    border-style: solid;
+    transition-duration: 120ms;
+}
+.stp-tile-box { spacing: 12px; }
+.stp-tile-icon-bin {
+    width: 36px;
+    height: 36px;
+    border-radius: 10px;
+}
+.stp-tile-text { spacing: 1px; }
+.stp-tile-app { font-size: 14px; font-weight: 800; }
+.stp-tile-title { font-size: 12px; }
+.stp-tile-chip {
+    font-size: 10px;
+    font-weight: 800;
+    border-radius: 99px;
+    padding: 2px 8px;
+}
+.stp-tile-check {
+    width: 24px;
+    height: 24px;
+    border-radius: 99px;
+    font-size: 13px;
+    font-weight: 900;
+    text-align: center;
+}
+
+.stp-empty {
+    border-radius: 14px;
+    padding: 18px;
+    font-size: 13px;
+    text-align: center;
+}
+
+.stp-selection { font-size: 13px; font-weight: 700; padding: 0 2px; }
+.stp-feedback { font-size: 12px; font-weight: 600; padding: 0 2px; }
+.stp-pin-description { font-size: 13px; }
+
+.stp-actions { spacing: 8px; }
+
+.stp-button {
+    border-radius: 14px;
+    padding: 12px 16px;
+    font-size: 14px;
+    font-weight: 800;
+    transition-duration: 120ms;
+}
+.stp-button-box { spacing: 8px; }
+.stp-button-icon { icon-size: 16px; }
+
+.stp-primary { background-gradient-direction: horizontal; color: #ffffff; }
+
+.stp-screen-card {
+    border-radius: 16px;
+    padding: 12px 12px 12px 14px;
+    spacing: 12px;
+    border-width: 1px;
+    border-style: solid;
+}
+.stp-screen-text { spacing: 2px; }
+.stp-screen-title { font-size: 14px; font-weight: 800; }
+.stp-screen-desc { font-size: 12px; }
+.stp-danger { color: #ffffff; padding: 10px 14px; }
+
+.stp-entry {
+    border-radius: 14px;
+    padding: 10px 14px;
+    font-size: 16px;
+    border-width: 2px;
+    border-style: solid;
+}
+
+/* The Shell's own buttons at the bottom (Zamknij, Zatwierdź PIN, Anuluj) */
+.stp-dialog .modal-dialog-button-box { spacing: 8px; }
+.modal-dialog.stp-dialog .modal-dialog-button-box .modal-dialog-button {
+    border-radius: 14px;
+    padding: 11px;
+    font-weight: 800;
+    border-width: 1px;
+    border-style: solid;
+}
+
+/* ---------- Aurora Light ---------- */
+
+.modal-dialog.stp-dialog.stp-light {
+    background-color: #f7f5ff;
+    color: #1f1a3a;
+    border: 1px solid rgba(124, 92, 255, 0.18);
+    box-shadow: 0 12px 32px 0 rgba(40, 20, 90, 0.28);
+}
+.stp-light .stp-brand {
+    background-gradient-start: #7c5cff;
+    background-gradient-end: #22b8e6;
+}
+.stp-light .stp-title { color: #1f1a3a; }
+.stp-light .stp-subtitle { color: #6b6790; }
+
+.stp-light .stp-theme-toggle {
+    background-color: #ffffff;
+    border: 1px solid rgba(124, 92, 255, 0.22);
+    color: #b45309;
+}
+.stp-light .stp-theme-toggle:hover { background-color: #fff7e6; }
+.stp-light .stp-theme-toggle:focus { border: 2px solid #7c5cff; }
+
+.stp-light .stp-aurora-line {
+    background-gradient-start: #7c5cff;
+    background-gradient-end: #22b8e6;
+}
+
+.stp-light .stp-status {
+    background-color: #ffffff;
+    border: 1px solid rgba(124, 92, 255, 0.14);
+}
+.stp-light .stp-status-main { color: #1f1a3a; }
+.stp-light .stp-status-screen { color: #6b6790; }
+.stp-light .stp-status-icon { color: #6b6790; }
+.stp-light .stp-status-dot { background-color: #16a34a; }
+.stp-light .stp-status.stp-locked {
+    background-color: #fff7e8;
+    border: 1px solid rgba(217, 119, 6, 0.35);
+}
+.stp-light .stp-status.stp-locked .stp-status-dot { background-color: #d97706; }
+.stp-light .stp-status.stp-locked .stp-status-main { color: #92400e; }
+
+.stp-light .stp-section-title { color: #6b6790; }
+.stp-light .stp-count { background-color: #ece6ff; color: #5b3fd6; }
+
+.stp-light .stp-tile {
+    background-color: #ffffff;
+    border-color: rgba(124, 92, 255, 0.10);
+    color: #1f1a3a;
+}
+.stp-light .stp-tile:hover {
+    background-color: #f3efff;
+    border-color: rgba(124, 92, 255, 0.30);
+}
+.stp-light .stp-tile:focus { border-color: rgba(124, 92, 255, 0.55); }
+.stp-light .stp-tile:checked {
+    background-color: #ece6ff;
+    border-color: #7c5cff;
+}
+.stp-light .stp-tile-icon-bin { background-color: #f1edff; }
+.stp-light .stp-tile-app { color: #1f1a3a; }
+.stp-light .stp-tile-title { color: #6b6790; }
+.stp-light .stp-tile-chip { background-color: #fdecc8; color: #92400e; }
+.stp-light .stp-tile-check { background-color: #7c5cff; color: #ffffff; }
+
+.stp-light .stp-empty { background-color: #ffffff; color: #6b6790; }
+.stp-light .stp-selection { color: #4c33c2; }
+.stp-light .stp-selection.stp-muted { color: #6b6790; }
+.stp-light .stp-feedback { color: #6b6790; }
+.stp-light .stp-feedback.stp-error { color: #be123c; }
+.stp-light .stp-pin-description { color: #4b4670; }
+
+.stp-light .stp-primary {
+    background-gradient-start: #7c5cff;
+    background-gradient-end: #3aa8e8;
+    box-shadow: 0 4px 12px 0 rgba(124, 92, 255, 0.30);
+}
+.stp-light .stp-primary:hover {
+    background-gradient-start: #8d71ff;
+    background-gradient-end: #4fb6ee;
+}
+.stp-light .stp-primary:active {
+    background-gradient-start: #6a48f0;
+    background-gradient-end: #2b97d8;
+}
+.stp-light .stp-primary:focus { border: 2px solid #1f1a3a; }
+
+.stp-light .stp-secondary {
+    background-color: #ffffff;
+    border: 1px solid rgba(124, 92, 255, 0.28);
+    color: #4c33c2;
+}
+.stp-light .stp-secondary:hover { background-color: #f3efff; }
+.stp-light .stp-secondary:focus { border: 2px solid #7c5cff; }
+
+.stp-light .stp-screen-card {
+    background-color: #fff1f3;
+    border-color: rgba(225, 29, 72, 0.22);
+}
+.stp-light .stp-screen-title { color: #9f1239; }
+.stp-light .stp-screen-desc { color: #7a4a57; }
+.stp-light .stp-danger { background-color: #e11d48; }
+.stp-light .stp-danger:hover { background-color: #f43f5e; }
+.stp-light .stp-danger:active { background-color: #be123c; }
+.stp-light .stp-danger:focus { border: 2px solid #4c0519; }
+
+.stp-light .stp-entry {
+    background-color: #ffffff;
+    color: #1f1a3a;
+    border-color: rgba(124, 92, 255, 0.25);
+    caret-color: #7c5cff;
+    selection-background-color: #c9bbff;
+    selected-color: #1f1a3a;
+}
+.stp-light .stp-entry:focus { border-color: #7c5cff; }
+.stp-light .stp-entry StLabel.hint-text { color: #9a96b8; }
+
+.modal-dialog.stp-dialog.stp-light .modal-dialog-button-box .modal-dialog-button {
+    background-color: #ffffff;
+    border-color: rgba(124, 92, 255, 0.22);
+    color: #3b3560;
+}
+.modal-dialog.stp-dialog.stp-light .modal-dialog-button-box .modal-dialog-button:hover {
+    background-color: #f3efff;
+    color: #1f1a3a;
+}
+.modal-dialog.stp-dialog.stp-light .modal-dialog-button-box .modal-dialog-button:focus {
+    color: #1f1a3a;
+    box-shadow: inset 0 0 0 2px #7c5cff !important;
+}
+.modal-dialog.stp-dialog.stp-light .modal-dialog-button-box .modal-dialog-button.stp-confirm {
+    background-color: #7c5cff;
+    border-color: #7c5cff;
+    color: #ffffff;
+}
+.modal-dialog.stp-dialog.stp-light .modal-dialog-button-box .modal-dialog-button.stp-confirm:hover {
+    background-color: #8d71ff;
+}
+
+/* ---------- Aurora Dark ---------- */
+
+.modal-dialog.stp-dialog.stp-dark {
+    background-color: #12142a;
+    color: #ecebff;
+    border: 1px solid rgba(168, 85, 247, 0.28);
+    box-shadow: 0 12px 36px 0 rgba(0, 0, 0, 0.55);
+}
+.stp-dark .stp-brand {
+    background-gradient-start: #a855f7;
+    background-gradient-end: #22d3ee;
+}
+.stp-dark .stp-title { color: #f4f3ff; }
+.stp-dark .stp-subtitle { color: #a3a1c4; }
+
+.stp-dark .stp-theme-toggle {
+    background-color: #1c1f38;
+    border: 1px solid rgba(168, 85, 247, 0.30);
+    color: #c4b5fd;
+}
+.stp-dark .stp-theme-toggle:hover { background-color: #262a4a; }
+.stp-dark .stp-theme-toggle:focus { border: 2px solid #a855f7; }
+
+.stp-dark .stp-aurora-line {
+    background-gradient-start: #a855f7;
+    background-gradient-end: #22d3ee;
+}
+
+.stp-dark .stp-status {
+    background-color: #181b33;
+    border: 1px solid rgba(168, 85, 247, 0.18);
+}
+.stp-dark .stp-status-main { color: #f4f3ff; }
+.stp-dark .stp-status-screen { color: #a3a1c4; }
+.stp-dark .stp-status-icon { color: #a3a1c4; }
+.stp-dark .stp-status-dot { background-color: #4ade80; }
+.stp-dark .stp-status.stp-locked {
+    background-color: #2a2113;
+    border: 1px solid rgba(251, 191, 36, 0.40);
+}
+.stp-dark .stp-status.stp-locked .stp-status-dot { background-color: #fbbf24; }
+.stp-dark .stp-status.stp-locked .stp-status-main { color: #fde68a; }
+
+.stp-dark .stp-section-title { color: #a3a1c4; }
+.stp-dark .stp-count { background-color: #2a2350; color: #d8ccff; }
+
+.stp-dark .stp-tile {
+    background-color: #181b33;
+    border-color: rgba(168, 85, 247, 0.10);
+    color: #ecebff;
+}
+.stp-dark .stp-tile:hover {
+    background-color: #20244a;
+    border-color: rgba(168, 85, 247, 0.35);
+}
+.stp-dark .stp-tile:focus { border-color: rgba(168, 85, 247, 0.60); }
+.stp-dark .stp-tile:checked {
+    background-color: #2a2156;
+    border-color: #a855f7;
+}
+.stp-dark .stp-tile-icon-bin { background-color: #22264a; }
+.stp-dark .stp-tile-app { color: #f4f3ff; }
+.stp-dark .stp-tile-title { color: #a3a1c4; }
+.stp-dark .stp-tile-chip { background-color: #3b2e10; color: #fde68a; }
+.stp-dark .stp-tile-check { background-color: #a855f7; color: #ffffff; }
+
+.stp-dark .stp-empty { background-color: #181b33; color: #a3a1c4; }
+.stp-dark .stp-selection { color: #d8ccff; }
+.stp-dark .stp-selection.stp-muted { color: #a3a1c4; }
+.stp-dark .stp-feedback { color: #a3a1c4; }
+.stp-dark .stp-feedback.stp-error { color: #fda4af; }
+.stp-dark .stp-pin-description { color: #c9c7e6; }
+
+.stp-dark .stp-primary {
+    background-gradient-start: #a855f7;
+    background-gradient-end: #22b8e6;
+    box-shadow: 0 4px 14px 0 rgba(168, 85, 247, 0.35);
+}
+.stp-dark .stp-primary:hover {
+    background-gradient-start: #b26ef9;
+    background-gradient-end: #3fcbee;
+}
+.stp-dark .stp-primary:active {
+    background-gradient-start: #9333ea;
+    background-gradient-end: #0ea5d4;
+}
+.stp-dark .stp-primary:focus { border: 2px solid #ffffff; }
+
+.stp-dark .stp-secondary {
+    background-color: #1c1f38;
+    border: 1px solid rgba(168, 85, 247, 0.32);
+    color: #d8ccff;
+}
+.stp-dark .stp-secondary:hover { background-color: #262a4a; }
+.stp-dark .stp-secondary:focus { border: 2px solid #a855f7; }
+
+.stp-dark .stp-screen-card {
+    background-color: #2a1420;
+    border-color: rgba(251, 113, 133, 0.28);
+}
+.stp-dark .stp-screen-title { color: #fecdd3; }
+.stp-dark .stp-screen-desc { color: #d8a9b4; }
+.stp-dark .stp-danger { background-color: #e11d48; }
+.stp-dark .stp-danger:hover { background-color: #f43f5e; }
+.stp-dark .stp-danger:active { background-color: #be123c; }
+.stp-dark .stp-danger:focus { border: 2px solid #ffffff; }
+
+.stp-dark .stp-entry {
+    background-color: #181b33;
+    color: #f4f3ff;
+    border-color: rgba(168, 85, 247, 0.30);
+    caret-color: #c4b5fd;
+    selection-background-color: #5b3fd6;
+    selected-color: #ffffff;
+}
+.stp-dark .stp-entry:focus { border-color: #a855f7; }
+.stp-dark .stp-entry StLabel.hint-text { color: #7d7aa3; }
+
+.modal-dialog.stp-dialog.stp-dark .modal-dialog-button-box .modal-dialog-button {
+    background-color: #1c1f38;
+    border-color: rgba(168, 85, 247, 0.26);
+    color: #d6d4f0;
+}
+.modal-dialog.stp-dialog.stp-dark .modal-dialog-button-box .modal-dialog-button:hover {
+    background-color: #262a4a;
+    color: #ffffff;
+}
+.modal-dialog.stp-dialog.stp-dark .modal-dialog-button-box .modal-dialog-button:focus {
+    color: #ffffff;
+    box-shadow: inset 0 0 0 2px #a855f7 !important;
+}
+.modal-dialog.stp-dialog.stp-dark .modal-dialog-button-box .modal-dialog-button.stp-confirm {
+    background-color: #a855f7;
+    border-color: #a855f7;
+    color: #ffffff;
+}
+.modal-dialog.stp-dialog.stp-dark .modal-dialog-button-box .modal-dialog-button.stp-confirm:hover {
+    background-color: #b26ef9;
+}
+
+/* ---------- Panel icon and its menu (follow the Shell theme) ---------- */
+
+.stp-panel-time { font-weight: bold; padding-left: 4px; }
+.stp-menu-header { padding: 6px 12px; }
+.stp-menu-title { font-weight: bold; }
+.stp-menu-status { font-size: 0.9em; padding-top: 2px; }

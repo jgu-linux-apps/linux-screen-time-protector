@@ -6,3 +6,11 @@ venv/
 build/
 dist/
 *.egg-info/
+# local test-session data and manual backups
+.devkit-data/
+.backup-*/
+*.bak
+*.bak-*
+*.pre-pin
+*.before-*
+*-backup

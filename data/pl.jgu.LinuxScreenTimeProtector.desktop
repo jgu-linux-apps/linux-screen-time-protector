@@ -1,0 +1,14 @@
+[Desktop Entry]
+Type=Application
+Name=Linux Screen Time Protector
+Name[pl]=Linux Screen Time Protector
+Comment=Screen time timer, window lock and parent panel for GNOME
+Comment[pl]=Kontrola czasu przed ekranem, blokada okien i panel rodzica dla GNOME
+Exec=linux-screen-time-protector
+Icon=pl.jgu.LinuxScreenTimeProtector
+Terminal=false
+Categories=GNOME;GTK;Utility;
+Keywords=screen time;parental control;timer;lock;
+Keywords[pl]=czas przed ekranem;kontrola rodzicielska;minutnik;blokada;
+StartupNotify=true
+StartupWMClass=pl.jgu.LinuxScreenTimeProtector
